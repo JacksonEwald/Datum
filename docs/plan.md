@@ -16,15 +16,19 @@ Datum won't match Fusion 360 or SolidWorks, and it doesn't need to. It has to do
 
 **Fully offline:** no accounts, no logins, no cloud. Designs are files on my own computer, and the parts library comes with the program. It runs on Linux and Windows.
 
-**What I hold every new tool to:**
+**Three rules I won't break:**
 
-1. Exact sizes, never triangles pretending to be circles.
-2. Every step keeps its settings and can be changed later.
-3. Works with no internet.
-4. Real hardware first: the tools a mechanical or robotics part needs.
-5. Parts have to be printable, so I think about printing from the start.
-6. New tools and parts can be added without rewriting the program.
-7. Nothing that already works gets broken.
+1. **The step history always survives.** No new tool may flatten the design, drop a step, or leave a step that can't be changed later.
+2. **The exact OpenCascade shape is always the real part.** Triangles are only for showing it on screen and for exporting. They never replace it.
+3. **Every major feature gets shown on a real mechanical part.** It isn't finished until it has made one, and that part goes in the [build log](build-log.md).
+
+**What I also hold every new tool to:**
+
+- It works with no internet.
+- Real hardware comes first: the tools a mechanical or robotics part needs.
+- Parts have to be printable, so I think about printing from the start.
+- New tools and parts can be added without rewriting the program.
+- Nothing that already works gets broken.
 
 **Not in the plan:** buildings, sculpting characters, strength testing, controlling a printer, and several people editing at once. My slicer still turns the STL into printer instructions.
 
@@ -97,6 +101,8 @@ The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it 
 - Slow rebuilds run in the background
 - STEP export, for machine shops and other CAD programs
 
+Shown on: a first version of the electronics case.
+
 **1C, drawing and repeating**
 
 - Draw with the mouse as well as typing: lines, arcs, polygons and slots
@@ -104,15 +110,19 @@ The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it 
 - Construction lines, which guide a sketch but don't become part of it
 - Mirror, and repeat in rows and circles
 
+Shown on: a motor plate with slotted holes, so the motor can slide to tighten a belt.
+
 **1D, history and measuring**
 
 - Rename steps, switch them off and on, and reorder them where that's possible
 - Show clearly when a step depends on something that's gone
 - Measure point to point, diameter, radius, angle and wall thickness, and read the X, Y and Z of a point
 
-**Test part:** an electronics case with a hollow inside, mounting posts, screw holes, cable openings and rounded edges.
+Shown on: the finished case, reworked and measured.
 
-**Done when:** I design the case, change its outside size and wall thickness, and everything follows. Saving and reopening keeps every step, the STL opens in my slicer at the right sizes, and the STEP file opens in FreeCAD. 1B has enough to make a first version of the case, so I can test it early.
+**Test part for the whole stage:** an electronics case with a hollow inside, mounting posts, screw holes, cable openings and rounded edges.
+
+**Done when:** I design the case, change its outside size and wall thickness, and everything follows. Saving and reopening keeps every step, the STL opens in my slicer at the right sizes, and the STEP file opens in FreeCAD.
 
 ### Stage 2: smart sketches
 
@@ -180,6 +190,7 @@ Printed holes usually come out a little small, and every printer is different. I
 
 ## Testing
 
+- Every new tool is checked against the first two rules: change an early step after using it, save and reopen, and the part must still be an exact solid with every step editable.
 - Automatic checks on the geometry without a screen: the stage 1 plate's volume should match the sum done by hand, 60 × 40 × 5 minus four holes.
 - Window checks for drawing, undo, and saving.
 - The real test is always the printed part and a pair of calipers.
