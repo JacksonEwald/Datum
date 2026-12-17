@@ -6,15 +6,15 @@ import struct
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 
-from build123d import Circle as FlatCircle
-from build123d import Edge, Face, Location, Part, Plane, Wire
-from build123d import Rectangle as FlatRectangle
+from build123d import Edge, Face, Location, Part, Plane, Vector, Wire
 from build123d import export_step as write_step
 from build123d.topology import downcast
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepOffset import BRepOffset_Skin
@@ -23,23 +23,28 @@ from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.BRepGProp import BRepGProp
 from OCP.collections import List_TopoDS_Shape
 from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Intersection
-from OCP.gp import gp_Dir, gp_Lin, gp_Pnt, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Lin, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_SOLID
 from OCP.TopoDS import TopoDS_Compound
 
 from datum.geometry import Placement, bounds, face_placement
+from datum.mesh import has_gaps
 from datum.model import (
+    DRAWINGS,
     EDGE_STEPS,
-    SKETCHES,
     Circle,
     DesignError,
     Hollow,
     Holes,
+    Mirror,
+    Outline,
     Pocket,
+    Polygon,
     Pull,
     Rectangle,
+    Repeat,
     Round,
 )
 from datum.naming import Body, follow, sub_shapes
@@ -75,33 +80,69 @@ class Measurements:
 
 def flat_shape(sketch, place=GROUND):
     """The sketch as a flat face, where it was drawn."""
+    sides = [edge for _, edge in sketch_sides(sketch, place)]
+    if isinstance(sketch, Outline):
+        _must_not_cross(sides)
+    return Face(Wire(sides))
+
+
+def sketch_sides(sketch, place=GROUND) -> list:
+    """Every side as (name, edge), named by its job whatever size the sketch is."""
+    if isinstance(sketch, Circle):
+        flat = Plane(origin=place.point(sketch.x, sketch.y), x_dir=place.across, z_dir=place.out)
+        return [("side", Edge.make_circle(sketch.diameter / 2, flat))]
+    if isinstance(sketch, Outline):
+        return [
+            (f"side-{number}", _side(place, start, middle, end, corner.arc != 0))
+            for corner, (number, start, middle, end) in zip(sketch.corners, sketch.sides())
+        ]
+    if isinstance(sketch, Polygon):
+        spots = sketch.points()
+        return [
+            (f"side-{i}", _side(place, spot, None, spots[(i + 1) % len(spots)], False))
+            for i, spot in enumerate(spots)
+        ]
+
+    along, up = place.turned(getattr(sketch, "turn", 0.0))
+    middle = replace(place, origin=place.point(sketch.x, sketch.y), across=along, up=up)
     if isinstance(sketch, Rectangle):
-        flat = FlatRectangle(sketch.width, sketch.depth)
-    elif isinstance(sketch, Circle):
-        flat = FlatCircle(sketch.diameter / 2)
+        x, y, bulge = sketch.width / 2, sketch.depth / 2, 0.0
     else:
-        flat = _slot(sketch.length, sketch.width)
-    return _sketch_plane(sketch, place) * flat
+        x, y, bulge = (sketch.length - sketch.width) / 2, sketch.width / 2, sketch.width / 2
+    return [
+        ("side-low", _side(middle, (-x, -y), None, (x, -y), False)),
+        ("side-right", _side(middle, (x, -y), (x + bulge, 0), (x, y), bulge > 0)),
+        ("side-high", _side(middle, (x, y), None, (-x, y), False)),
+        ("side-left", _side(middle, (-x, y), (-x - bulge, 0), (-x, -y), bulge > 0)),
+    ]
 
 
-def _slot(length, width):
-    """Exactly two straight sides and two round ends, so each gets one name."""
-    end, side = (length - width) / 2, width / 2
-    return Face(
-        Wire(
-            [
-                Edge.make_line((-end, -side), (end, -side)),
-                Edge.make_three_point_arc((end, -side), (end + side, 0), (end, side)),
-                Edge.make_line((end, side), (-end, side)),
-                Edge.make_three_point_arc((-end, side), (-end - side, 0), (-end, -side)),
-            ]
-        )
-    )
+def _side(place, start, middle, end, curved) -> Edge:
+    if curved:
+        return Edge.make_three_point_arc(*(place.point(*spot) for spot in (start, middle, end)))
+    return Edge.make_line(place.point(*start), place.point(*end))
 
 
-def _sketch_plane(sketch, place) -> Plane:
-    along, _ = place.turned(getattr(sketch, "turn", 0.0))
-    return Plane(origin=place.point(sketch.x, sketch.y), x_dir=along, z_dir=place.out)
+def _must_not_cross(sides) -> None:
+    """Sides may only touch where one ends and the next starts."""
+    crossing = DesignError("This outline crosses itself. Move one of its corners.")
+    count = len(sides)
+    for i, one in enumerate(sides):
+        for j in range(i + 1, count):
+            other = sides[j]
+            gap = BRepExtrema_DistShapeShape(one.wrapped, other.wrapped)
+            if gap.Value() > 1e-6:
+                continue
+            shared = []
+            if j == i + 1:
+                shared.append(one @ 1)
+            if i == 0 and j == count - 1:
+                shared.append(one @ 0)
+            for n in range(1, gap.NbSolution() + 1):
+                spot = gap.PointOnShape1(n)
+                where = Vector(spot.X(), spot.Y(), spot.Z())
+                if all((where - corner).length > 1e-4 for corner in shared):
+                    raise crossing
 
 
 def hole_outlines(step: Holes, part, place=None) -> list:
@@ -131,32 +172,23 @@ def _shapes(shapes) -> List_TopoDS_Shape:
     return made
 
 
-def _side_name(edge, sketch, place) -> str:
-    """Which side of the sketch an edge is, whatever size the sketch is."""
-    along, up = place.turned(getattr(sketch, "turn", 0.0))
-    if isinstance(sketch, Circle):
-        return "side"
-    middle = Edge(edge) @ 0.5
-    centre = place.point(sketch.x, sketch.y)
-    offset = [m - c for m, c in zip((middle.X, middle.Y, middle.Z), centre)]
-    x = sum(o * a for o, a in zip(offset, along))
-    y = sum(o * u for o, u in zip(offset, up))
-    if abs(x) > abs(y):  # the middle of a side is always straight across or straight up
-        return "side-right" if x > 0 else "side-left"
-    return "side-high" if y > 0 else "side-low"
-
-
-def _prism(sketch, place, direction, length, step_id) -> Body:
-    """Push a sketch along a straight line into a solid with named faces."""
-    flat = flat_shape(sketch, place).faces()[0].wrapped
+def _prism(sketch, place, direction, length, name) -> Body:
+    """Push a sketch along a straight line into a solid. `name` names its faces."""
+    flat = flat_shape(sketch, place).wrapped
     maker = BRepPrimAPI_MakePrism(flat, gp_Vec(*(d * length for d in direction)))
     made = Body(maker.Shape())
-    made.add_names(maker.FirstShape(), [f"{step_id}.start"])
-    made.add_names(maker.LastShape(), [f"{step_id}.end"])
-    for edge in sub_shapes(flat, TopAbs_EDGE):
-        for face in maker.Generated(edge):
-            made.add_names(face, [f"{step_id}.{_side_name(edge, sketch, place)}"])
+    made.add_names(maker.FirstShape(), [name("start")])
+    made.add_names(maker.LastShape(), [name("end")])
+    middles = [(side, edge @ 0.5) for side, edge in sketch_sides(sketch, place)]
+    for shape in sub_shapes(flat, TopAbs_EDGE):
+        middle = Edge(shape) @ 0.5
+        side = min(middles, key=lambda pair: (pair[1] - middle).length)[0]
+        for face in maker.Generated(shape):
+            made.add_names(face, [name(side)])
     return made
+
+
+NOT_SOUND = "This shape couldn't be worked out. Try a slightly different size."
 
 
 def _combine(operation, body, tools) -> Body:
@@ -166,9 +198,18 @@ def _combine(operation, body, tools) -> Body:
     operation.SetRunParallel(True)
     operation.Build()
     if not operation.IsDone():
-        raise DesignError("This shape couldn't be worked out. Try a slightly different size.")
+        raise DesignError(NOT_SOUND)
     operation.SimplifyResult()  # flat faces that line up become one face
     return follow(operation, [body, *tools], operation.Shape())
+
+
+def _join(body, solids) -> Body:
+    joined = _combine(BRepAlgoAPI_Fuse(), body, solids)
+    _must_be_sound(joined, DesignError(NOT_SOUND))
+    largest = max(_volume(solid.shape) for solid in (body, *solids))
+    if _volume(joined.shape) < largest * (1 - 1e-6):
+        raise DesignError(NOT_SOUND)  # joining can't make it smaller
+    return joined
 
 
 def _volume(shape) -> float:
@@ -177,13 +218,16 @@ def _volume(shape) -> float:
     return found.Mass()
 
 
-def _cut(body, tools, misses) -> Body:
+def _cut(body, tools) -> Body:
+    if not tools:
+        raise DesignError(MISSES)
     cut = _combine(BRepAlgoAPI_Cut(), body, tools)
     left = _volume(cut.shape)
     if left < 1e-6:
         raise DesignError("This would remove the whole part.")
     if _volume(body.shape) - left < 1e-6:
-        raise DesignError(misses)
+        raise DesignError(MISSES)
+    _must_be_sound(cut, DesignError(NOT_SOUND))
     return cut
 
 
@@ -201,27 +245,54 @@ def _past_the_end(body, place) -> float:
 # --- one function for each kind of step --------------------------------------
 
 
-def _pull(body, step, sketch, place):
-    solid = _prism(sketch, place, place.out, step.height, step.id)
-    return solid if body is None else _combine(BRepAlgoAPI_Fuse(), body, [solid])
+MISSES = "This misses the part completely. Check its position."
 
 
-def _pocket(body, step, sketch, place):
+@dataclass(frozen=True)
+class _Copy:
+    """One place a step is used: the original, or a copy made by a repeat or mirror."""
+
+    change: gp_Trsf
+    names: tuple[str, ...] = ()  # the copies around it, such as "9.copy-1-0"
+
+    def name(self, text) -> str:
+        for name in reversed(self.names):
+            text = f"{name}({text})"
+        return text
+
+
+def _pull(body, step, sketch, places):
+    solids = [
+        _prism(sketch, place, place.out, step.height, lambda n, c=copy: c.name(f"{step.id}.{n}"))
+        for place, copy in places
+    ]
+    if body is None:
+        body, *solids = solids
+    return _join(body, solids) if solids else body
+
+
+def _pocket(body, step, sketch, places):
     if body is None:
         raise DesignError(NO_PART)
-    misses = "This misses the part completely. Check its position."
-    depth = step.depth
-    if step.reach != "depth":
-        depth = _past_the_end(body, place)
-        if depth <= 1:
-            raise DesignError(misses)
-    if step.reach == "wall":
-        depth = _first_wall(body, sketch, place, misses)
-    return _cut(body, [_prism(sketch, place, place.into, depth, step.id)], misses)
+    tools = []
+    for place, copy in places:
+        depth = step.depth
+        if step.reach != "depth":
+            depth = _past_the_end(body, place)
+            if depth <= 1:
+                continue
+        if step.reach == "wall":
+            depth = _first_wall(body, sketch, place)
+            if depth is None:
+                continue
+        tools.append(
+            _prism(sketch, place, place.into, depth, lambda n, c=copy: c.name(f"{step.id}.{n}"))
+        )
+    return _cut(body, tools)
 
 
-def _first_wall(body, sketch, place, misses) -> float:
-    """How thick the wall is under this sketch.
+def _first_wall(body, sketch, place) -> float | None:
+    """How thick the wall is under this sketch. None if there isn't one.
 
     Looks straight in from the middle and from points around the outline. Where
     the outline touches the floor or a side wall it would see a very long way, so
@@ -229,14 +300,21 @@ def _first_wall(body, sketch, place, misses) -> float:
     """
     outline = flat_shape(sketch, place).edges()
     points = [edge @ (step / 4) for edge in outline for step in range(4)]
-    middle = _wall_at(body.shape, place.point(sketch.x, sketch.y), place.into)
+    middle = _wall_at(body.shape, _middle_of(sketch, place), place.into)
     around = [_wall_at(body.shape, (p.X, p.Y, p.Z), place.into) for p in points]
     around = [depth for depth in around if depth is not None]
     if middle is None:
         if not around:
-            raise DesignError(misses)
+            return None
         middle = min(around)
     return max([middle, *(depth for depth in around if depth <= 2 * middle)])
+
+
+def _middle_of(sketch, place) -> tuple:
+    if isinstance(sketch, Outline):
+        centre = flat_shape(sketch, place).center()
+        return centre.X, centre.Y, centre.Z
+    return place.point(sketch.x, sketch.y)
 
 
 def _wall_at(shape, point, into) -> float | None:
@@ -251,26 +329,125 @@ def _wall_at(shape, point, into) -> float | None:
     return min(hits, default=None)
 
 
-def _drill(body, step, place):
+def _drill(body, step, places):
     if body is None:
         raise DesignError("There's nothing to drill yet. Pull a sketch into a solid first.")
-    if place is None:
-        place = _top_of(body.shape)
-    depth = _past_the_end(body, place) if step.through else step.depth
-    misses = "This misses the part completely. Check its position."
-    if depth <= 0:
-        raise DesignError(misses)
     drills = []
-    for number, (x, y) in enumerate(step.centres()):
-        row, column = divmod(number, step.columns)
-        one = Circle(id=step.id, diameter=step.diameter, x=x, y=y)
-        drill = _prism(one, place, place.into, depth, step.id)
-        # Each hole in the pattern needs its own name.
-        drill.names = [
-            frozenset(f"{name}-{column}-{row}" for name in names) for names in drill.names
-        ]
-        drills.append(drill)
-    return _cut(body, drills, misses)
+    for place, copy in places:
+        depth = _past_the_end(body, place) if step.through else step.depth
+        if depth <= 0:
+            continue
+        for number, (x, y) in enumerate(step.centres()):
+            row, column = divmod(number, step.columns)
+            one = Circle(id=step.id, diameter=step.diameter, x=x, y=y)
+            # Each hole in the pattern needs its own name.
+            end = f"-{column}-{row}"
+            drills.append(
+                _prism(
+                    one, place, place.into, depth,
+                    lambda n, c=copy, e=end: c.name(f"{step.id}.{n}{e}"),
+                )
+            )
+    return _cut(body, drills)
+
+
+# --- repeats and mirrors -------------------------------------------------------
+
+
+def _changes(step, place) -> list[_Copy]:
+    """Where a repeat or mirror puts its new copies, not counting the original."""
+    made = []
+    if isinstance(step, Mirror):
+        ways = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[step.across]
+        change = gp_Trsf()
+        change.SetMirror(gp_Ax2(gp_Pnt(*(w * step.at for w in ways)), gp_Dir(*ways)))
+        return [_Copy(change, (f"{step.id}.mirror",))]
+    if step.way == "rows":
+        for row in range(step.rows):
+            for column in range(step.columns):
+                if row or column:
+                    across, up = column * step.spacing_x, row * step.spacing_y
+                    change = gp_Trsf()
+                    change.SetTranslation(
+                        gp_Vec(*(a * across + u * up for a, u in zip(place.across, place.up)))
+                    )
+                    made.append(_Copy(change, (f"{step.id}.copy-{column}-{row}",)))
+        return made
+    # All the way round, the last copy would land on the first one.
+    full = abs(step.angle) >= 360
+    each = step.angle / (step.count if full else step.count - 1)
+    axis = gp_Dir(gp_Vec(*place.across).Crossed(gp_Vec(*place.up)))
+    for number in range(1, step.count):
+        change = gp_Trsf()
+        change.SetRotation(
+            gp_Ax1(gp_Pnt(*place.point(step.x, step.y)), axis), math.radians(each * number)
+        )
+        made.append(_Copy(change, (f"{step.id}.copy-{number}",)))
+    return made
+
+
+def _all_copies(step, earlier, places) -> tuple:
+    """The pull, pocket or holes at the bottom of it, and everywhere it has been used."""
+    if not isinstance(step, (Repeat, Mirror)):
+        return step, [_Copy(gp_Trsf())]
+    base, before = _all_copies(_find(earlier, step.target), earlier, places)
+    return base, [*before, *_new_copies(step, base, before, places)]
+
+
+def _new_copies(step, base, before, places) -> list:
+    place = places[getattr(base, "sketch", base.id)]
+    return [
+        _Copy(new.change.Multiplied(old.change), (*new.names, *old.names))
+        for new in _changes(step, place)
+        for old in before
+    ]
+
+
+def _find(steps, step_id):
+    return next(s for s in steps if s.id == step_id)
+
+
+def _copy_step(body, step, earlier, places):
+    if body is None:
+        raise DesignError("There's nothing to copy yet. Pull a sketch into a solid first.")
+    if isinstance(step, Mirror) and step.what == "part":
+        return _mirror_part(body, step)
+    target = _find(earlier, step.target)
+    if isinstance(target, Mirror) and target.what == "part":
+        raise DesignError("This can't copy a mirror of the whole part. Pick another step.")
+    base, before = _all_copies(target, earlier, places)
+    copies = _new_copies(step, base, before, places)
+    if len(copies) * _drawn_count(base) > 1000:
+        raise DesignError("That's more than 1000 copies. Use fewer.")
+    return _use(body, base, earlier, places, copies)
+
+
+def _drawn_count(step) -> int:
+    return step.columns * step.rows if isinstance(step, Holes) else 1
+
+
+def _mirror_part(body, step):
+    change = _changes(step, GROUND)[0]
+    maker = BRepBuilderAPI_Transform(body.shape, change.change, True)
+    other = Body(
+        maker.Shape(),
+        [
+            (maker.ModifiedShape(face), [change.name(name) for name in names])
+            for face, names in body.named_faces()
+        ],
+    )
+    return _join(body, [other])
+
+
+def _use(body, step, earlier, places, copies):
+    """Do a pull, pocket or holes step at each of these places."""
+    if isinstance(step, Holes):
+        return _drill(body, step, [(places[step.id].moved(c.change), c) for c in copies])
+    sketch = _find(earlier, step.sketch)
+    if sketch.guide:
+        raise DesignError("Its drawing is only a guide. Untick \"Guide only\" on it first.")
+    where = [(places[sketch.id].moved(c.change), c) for c in copies]
+    return (_pull if isinstance(step, Pull) else _pocket)(body, step, sketch, where)
 
 
 def _pair_name(body, one, other) -> str:
@@ -305,7 +482,7 @@ def _soften(body, step):
     except Exception:
         raise too_big from None
     after = follow(maker, [body], result)
-    for edge, one, other in body.edges():
+    for edge, one, other in body.edges:
         for face in maker.Generated(edge):
             after.add_names(face, [f"{step.id}.{step.kind}({_pair_name(body, one, other)})"])
     after.name_the_rest(f"{step.id}.corner")
@@ -377,8 +554,10 @@ def _do(state, step, earlier) -> _State:
     try:
         if getattr(step, "on", None) is not None:
             places = {**places, step.id: _place_on(body, step.on)}
-        elif isinstance(step, SKETCHES):
+        elif isinstance(step, DRAWINGS):
             places = {**places, step.id: GROUND}
+        elif isinstance(step, Holes) and body is not None:
+            places = {**places, step.id: _top_of(body.shape)}
         if body is not None:
             for ref in step.refs():
                 if hasattr(ref, "names"):
@@ -388,12 +567,14 @@ def _do(state, step, earlier) -> _State:
     except DesignError as error:
         raise DesignError(f"{error} {PICK_AGAIN}") from None
 
-    if isinstance(step, (Pull, Pocket)):
-        sketch = next(s for s in earlier if s.id == step.sketch)
-        make = _pull if isinstance(step, Pull) else _pocket
-        body = make(body, step, sketch, places[sketch.id])
-    elif isinstance(step, Holes):
-        body = _drill(body, step, places.get(step.id))
+    if isinstance(step, Outline):
+        flat_shape(step, places[step.id])  # says so now if it crosses itself
+    if isinstance(step, Holes) and body is None:
+        _drill(None, step, [])
+    if isinstance(step, (Pull, Pocket, Holes)):
+        body = _use(body, step, earlier, places, [_Copy(gp_Trsf())])
+    elif isinstance(step, (Repeat, Mirror)):
+        body = _copy_step(body, step, earlier, places)
     elif isinstance(step, EDGE_STEPS):
         body = _soften(body, step)
     elif isinstance(step, Hollow):
@@ -468,13 +649,44 @@ def measure(part) -> Measurements:
     return Measurements(size, part.volume, len(part.solids()))
 
 
+def _closed_triangles(part) -> tuple[list, list]:
+    """The whole surface as triangles with no gaps between them.
+
+    The exact shape can be fine and OpenCascade still leaves a gap. Making the
+    triangles another way usually closes it, so try a few.
+    """
+    size = max(measure(part).size)
+    for rough, fine, turn in (
+        (None, 0.01, 0.2),
+        (size / 1000, 0.01, 0.1),
+        (0.1, 0.01, 0.2),
+        (None, 0.005, 0.1),
+        (None, 0.03, 0.3),
+    ):
+        fresh = part if rough is None and fine == 0.01 else _copy_of(part)
+        if rough:
+            fresh.mesh(rough, math.radians(15))
+        points, triangles = fresh.tessellate(fine, turn)
+        points = [(p.X, p.Y, p.Z) for p in points]
+        if not has_gaps(points, triangles):
+            return points, triangles
+    raise OSError(
+        "The triangles for printing would have gaps in them. "
+        "Change the size or position of the newest step slightly, then try again."
+    )
+
+
+def _copy_of(part) -> Part:
+    """The exact shape again, without any triangles."""
+    return Part(BRepBuilderAPI_Copy(part.wrapped, True, False).Shape())
+
+
 def export_stl(part, path) -> int:
     """Write a binary STL and return how many triangles it has.
 
     0.01 mm is far finer than a 3D printer can print.
     """
-    points, triangles = part.tessellate(0.01, 0.1)
-    points = [(p.X, p.Y, p.Z) for p in points]
+    points, triangles = _closed_triangles(part)
     out = bytearray(b"Datum, millimetres".ljust(80, b" "))
     out += struct.pack("<I", len(triangles))
     for triangle in triangles:

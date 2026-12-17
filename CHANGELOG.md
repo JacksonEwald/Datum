@@ -1,5 +1,23 @@
 # What's new in Datum
 
+## 0.3.0
+
+Draw with the mouse, and stop making the same thing four times.
+
+- **Draw with the mouse.** Pick Rectangle, Circle or Slot and drag. Then type the exact size if you need one: the typed number always wins. To skip the mouse, press Enter and type everything, like before.
+- **Snapping** to ends, middles, centres, crossings and the grid. The grid gets finer as you zoom in. Hold Ctrl to turn snapping off.
+- **Lines and arcs** that join into any closed shape, plus **polygons** for nuts and hex parts. Every corner can still be changed by typing.
+- **Guide lines** to draw against. Any shape can be a guide too: tick **Guide only**.
+- **Repeat** a step in rows or around a circle, and **Mirror** one step or the whole part. Change the original and every copy follows.
+- Datum now checks that an STL has no gaps in it before saving. If it can't close them, it tells you instead of saving a bad file.
+- Rounding lots of edges and exporting parts with lots of holes are faster.
+
+There's a new example, a motor plate for a NEMA 17 motor, in the [examples folder](https://github.com/JacksonEwald/Datum/tree/main/examples).
+
+Designs from older versions still open. Designs saved in 0.3.0 won't open in older versions.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.3.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.2.0
 
 The case tools. You can now design an electronics case, not only plates.

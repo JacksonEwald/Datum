@@ -1,0 +1,159 @@
+{
+  "format": "datum",
+  "version": 3,
+  "units": "mm",
+  "steps": [
+    {
+      "kind": "rectangle",
+      "id": 1,
+      "width": 60.0,
+      "depth": 40.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "id": 2,
+      "sketch": 1,
+      "height": 10.0
+    },
+    {
+      "kind": "polygon",
+      "id": 3,
+      "sides": 5,
+      "size": 5.0,
+      "turn": 0.0,
+      "x": 0.0,
+      "y": 7.0,
+      "on": {
+        "names": [
+          "2.side-left"
+        ],
+        "label": "Left"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "id": 4,
+      "sketch": 3,
+      "height": 3.0
+    },
+    {
+      "kind": "slot",
+      "id": 5,
+      "length": 14.0,
+      "width": 4.0,
+      "turn": 90.0,
+      "x": 24.5,
+      "y": 6.11,
+      "on": {
+        "names": [
+          "4.side-2"
+        ],
+        "label": "Angled"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "id": 6,
+      "sketch": 5,
+      "height": 3.0
+    },
+    {
+      "kind": "mirror",
+      "id": 7,
+      "target": 2,
+      "what": "step",
+      "across": "x",
+      "at": 0.0
+    },
+    {
+      "kind": "chamfer",
+      "id": 8,
+      "edges": [
+        {
+          "a": [
+            "2.end",
+            "7.mirror(2.end)"
+          ],
+          "b": [
+            "6.side-low"
+          ]
+        },
+        {
+          "a": [
+            "6.side-low"
+          ],
+          "b": [
+            "6.start"
+          ]
+        },
+        {
+          "a": [
+            "6.end"
+          ],
+          "b": [
+            "6.side-low"
+          ]
+        },
+        {
+          "a": [
+            "6.side-low"
+          ],
+          "b": [
+            "6.side-right"
+          ]
+        }
+      ],
+      "size": 1.0
+    },
+    {
+      "kind": "polygon",
+      "id": 9,
+      "sides": 5,
+      "size": 5.0,
+      "turn": 20.0,
+      "x": -7.0,
+      "y": 7.0,
+      "on": {
+        "names": [
+          "4.end"
+        ],
+        "label": "Left"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "id": 10,
+      "sketch": 9,
+      "reach": "all",
+      "depth": 5.0
+    },
+    {
+      "kind": "circle",
+      "id": 11,
+      "diameter": 10.0,
+      "x": -8.61,
+      "y": 23.2,
+      "on": {
+        "names": [
+          "8.chamfer(6.side-low|6.start)"
+        ],
+        "label": "Angled"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "id": 12,
+      "sketch": 11,
+      "reach": "wall",
+      "depth": 2.0
+    }
+  ]
+}

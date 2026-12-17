@@ -4,9 +4,9 @@ A free, offline CAD program for designing 3D prints and robotics parts.
 
 ![Making a plate with four holes in Datum, then changing its size](docs/demo.gif)
 
-Draw a shape with exact sizes, pull it into a solid, cut, round and hollow it, and export it for 3D printing. Every step stays editable, so changing one size updates the whole part.
+Draw a shape with the mouse or exact sizes, pull it into a solid, cut, round and hollow it, and export it for 3D printing. Every step stays editable, so changing one size updates the whole part.
 
-**It's early.** Datum makes plates, brackets, and cases for electronics today. Drawing with the mouse, lines, arcs and mirroring are next. A robotics toolbox with screw, bearing and motor mounts comes later.
+**It's early.** Datum makes plates, brackets, motor mounts, and cases for electronics today. Measuring and reordering steps are next. A robotics toolbox with screw, bearing and motor mounts comes later.
 
 - **Offline:** no account and no cloud. It only goes online when you click **Check for updates**.
 - **Exact:** it uses Open CASCADE, the same geometry engine as FreeCAD, so a 3.4 mm hole is a true circle.
@@ -22,15 +22,17 @@ You need 64-bit Windows 10 or 11. On Linux, run it from the code (below).
 
 ## Making a part
 
-1. **Rectangle**, **Circle** or **Slot** draws a flat shape on the ground. To draw on the part, click one of its flat faces first. Type the sizes on the right.
-2. **Pull** turns the shape into a solid. **Pocket** cuts it into the part instead.
-3. **Holes** drills one hole, or a pattern: 2 columns and 2 rows makes four.
-4. **Round** and **Chamfer** work on the edges you click. Shift+click picks more than one, and picking a face takes all of its edges.
-5. **Hollow** empties the part. Click the side that should be open first.
-6. Click any step in the list to change its sizes. The whole part updates.
-7. **Export STL** saves it for the slicer, in millimetres. **File → Export STEP** saves the exact shape for other CAD programs.
+1. Pick **Rectangle**, **Circle**, **Slot** or **Polygon** and drag on the ground. To draw on the part, click one of its flat faces first. Then type the exact sizes on the right. Enter places a shape without the mouse.
+2. **Line** and **Arc** make any other shape, one corner at a time. Click the first corner again to finish. A **Guide** is a line to draw against that never becomes part of the solid.
+3. **Pull** turns the shape into a solid. **Pocket** cuts it into the part instead.
+4. **Holes** drills one hole, or a pattern: 2 columns and 2 rows makes four.
+5. **Repeat** copies a step in rows or around a circle. **Mirror** makes the other half of the part, or of one step.
+6. **Round** and **Chamfer** work on the edges you click. Shift+click picks more than one, and picking a face takes all of its edges.
+7. **Hollow** empties the part. Click the side that should be open first.
+8. Click any step in the list to change its sizes. The whole part updates.
+9. **Export STL** saves it for the slicer, in millimetres. **File → Export STEP** saves the exact shape for other CAD programs.
 
-Want something to take apart? Open the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change their sizes. They're sized from Raspberry Pi's own drawing, but I haven't printed them yet.
+Want something to take apart? Open the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change their sizes, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.
 
 If a step can't work, Datum says which one and why, and keeps the last good part on screen.
 
@@ -42,9 +44,13 @@ If a step can't work, Datum says which one and why, and keeps the last good part
 | Click a face or edge | Pick it and show its size |
 | Shift+click | Pick more than one |
 | 1, 2, 3, 4 | Home, Top, Front and Right views |
-| R, C, S | Rectangle, Circle, Slot |
+| R, C, S, G | Rectangle, Circle, Slot, Polygon |
+| L, A, D | Line, Arc, Guide |
+| Ctrl while drawing | No snapping |
+| Enter, Esc, Backspace while drawing | Finish, stop, take back a click |
 | P, K, H | Pull, Pocket, Holes |
 | F, B, W | Round, Chamfer, Hollow |
+| E, M | Repeat, Mirror |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+S, Ctrl+E, Ctrl+Shift+E | Save, export STL, export STEP |
 
@@ -58,7 +64,7 @@ A *datum* is the reference point or surface that engineers measure everything el
 
 | Stage | What it adds | Test part | Status |
 |---|---|---|---|
-| 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, then mouse drawing, mirroring and measuring | Electronics case | **Case tools out now** (0.2.0), the rest is next |
+| 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing and mirroring, then measuring | Electronics case, motor plate | **Drawing and mirroring out now** (0.3.0), measuring is next |
 | 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | Planned |
 | 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
@@ -82,6 +88,8 @@ python3 -m venv .venv
 |---|---|
 | `datum/model.py` | The list of steps, undo, and saving |
 | `datum/build.py` | Turns the steps into a solid, and writes STL files |
+| `datum/draw.py`, `datum/sketcher.py` | Drawing with the mouse, and snapping |
+| `datum/mesh.py` | Checks an STL for gaps |
 | `datum/naming.py` | Remembers which face is which, so later steps survive a change |
 | `datum/engine.py`, `datum/rebuild.py` | Runs the geometry in its own process, in the background |
 | `datum/geometry.py` | Measures shapes and describes picked faces |

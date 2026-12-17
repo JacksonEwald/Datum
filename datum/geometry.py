@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from build123d import Edge, Face, GeomType
 from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
+from OCP.gp import gp_Pnt, gp_Vec
 
 from datum.model import DesignError
 
@@ -44,6 +45,19 @@ class Placement:
         return (
             sum(o * a for o, a in zip(offset, self.across)),
             sum(o * u for o, u in zip(offset, self.up)),
+        )
+
+    def moved(self, change) -> "Placement":
+        """The same place after a move, turn or mirror (an OpenCascade gp_Trsf)."""
+
+        def turn(direction):
+            made = gp_Vec(*direction).Transformed(change)
+            return made.X(), made.Y(), made.Z()
+
+        start = gp_Pnt(*self.origin).Transformed(change)
+        return Placement(
+            (start.X(), start.Y(), start.Z()),
+            *(turn(way) for way in (self.across, self.up, self.out, self.into)),
         )
 
     def turned(self, degrees) -> tuple[tuple, tuple]:

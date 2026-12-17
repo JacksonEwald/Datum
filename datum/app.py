@@ -9,6 +9,7 @@ from pathlib import Path
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
+from build123d import Edge
 from OCP.TopAbs import TopAbs_FACE
 from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence
@@ -19,36 +20,53 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QToolTip,
 )
 
 from datum import __version__
-from datum.build import Result, export_step, export_stl, flat_shape, hole_outlines
+from datum.build import (
+    GROUND,
+    Result,
+    export_step,
+    export_stl,
+    flat_shape,
+    hole_outlines,
+    sketch_sides,
+)
+from datum.draw import find_spots
 from datum.geometry import edge_info, face_info, face_middle, face_placement
 from datum.model import (
+    CAN_COPY,
     EDGE_STEPS,
     SKETCHES,
     Chamfer,
     Circle,
     DesignError,
     Document,
+    GuideLine,
     Hollow,
     Holes,
+    Mirror,
+    Outline,
     Pocket,
+    Polygon,
     Pull,
     Rectangle,
+    Repeat,
     Round,
     Slot,
 )
 from datum.panel import StepPanel
 from datum.rebuild import Rebuilder
+from datum.sketcher import Sketcher
 from datum.updater_ui import Updater
 from datum.viewer import VIEWS, Viewer
 
 HINT = "Left drag: spin   ·   Right drag: slide   ·   Wheel: zoom   ·   Shift+click: pick more"
 ENDING = ".datum.json"
 Key = QKeySequence.StandardKey
-DRAW = ["rectangle", "circle", "slot"]
-SHAPE = ["pull", "pocket", "holes", "round", "chamfer", "hollow"]
+DRAW = ["rectangle", "circle", "slot", "polygon", "line", "arc", "guide"]
+SHAPE = ["pull", "pocket", "holes", "round", "chamfer", "hollow", "repeat", "mirror"]
 
 
 class MainWindow(QMainWindow):
@@ -90,18 +108,31 @@ class MainWindow(QMainWindow):
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
 
         self.updater = Updater(self)
+        self.sketcher = Sketcher(self.viewer)
+        self.sketcher.finished.connect(self.add_drawing)
+        self.sketcher.changed.connect(self._show_drawing)
+        self.sketcher.says.connect(self._show_size)
+        self._drawing_on = {}
+        self._fine_while_drawing = [self.draw_line, self.draw_arc, self.undo]
         self._make_actions()
         self.size_label = QLabel()
         self.face_label = QLabel()
         self.statusBar().addWidget(self.size_label)
         self.statusBar().addWidget(self.face_label)
-        self.statusBar().addPermanentWidget(QLabel(HINT))
+        self.hint = QLabel(HINT)
+        self.statusBar().addPermanentWidget(self.hint)
         self.refresh()
 
     def _make_actions(self) -> None:
+        def run(slot):
+            # Views work while drawing. Anything else ends the drawing first.
+            if slot not in self._fine_while_drawing:
+                self.sketcher.stop()
+            slot()
+
         def action(text, slot, shortcut=None, tip=""):
             made = QAction(text, self)
-            made.triggered.connect(lambda _=False: slot())
+            made.triggered.connect(lambda _=False: run(slot))
             if shortcut is not None:
                 made.setShortcut(QKeySequence(shortcut))
             keys = made.shortcut().toString()
@@ -125,15 +156,28 @@ class MainWindow(QMainWindow):
             "undo": action("Undo", self.undo, Key.Undo),
             "redo": action("Redo", self.redo, Key.Redo),
             "rectangle": action(
-                "Rectangle", lambda: self.draw(Rectangle), "R", f"Draw a rectangle {where}"
+                "Rectangle", lambda: self.start_drawing(Rectangle), "R", f"Draw a rectangle {where}"
             ),
             "circle": action(
-                "Circle", lambda: self.draw(Circle), "C", f"Draw a circle {where}"
+                "Circle", lambda: self.start_drawing(Circle), "C", f"Draw a circle {where}"
             ),
-            "slot": action("Slot", lambda: self.draw(Slot), "S", f"Draw a slot {where}"),
+            "slot": action(
+                "Slot", lambda: self.start_drawing(Slot), "S", f"Draw a slot {where}"
+            ),
+            "polygon": action(
+                "Polygon", lambda: self.start_drawing(Polygon), "G", f"Draw a polygon {where}"
+            ),
+            "line": action("Line", self.draw_line, "L", f"Draw lines into a shape {where}"),
+            "arc": action("Arc", self.draw_arc, "A", "Draw an arc as the next side of a shape"),
+            "guide": action(
+                "Guide",
+                lambda: self.start_drawing(GuideLine),
+                "D",
+                "Draw a line to snap to, which never becomes part of the solid",
+            ),
             "pull": action("Pull", self.add_pull, "P", "Pull a flat shape out into a solid"),
             "pocket": action("Pocket", self.add_pocket, "K", "Cut a flat shape into the part"),
-            "holes": action("Holes", lambda: self.draw(Holes), "H", "Drill one hole or a pattern"),
+            "holes": action("Holes", lambda: self.put(Holes), "H", "Drill one hole or a pattern"),
             "round": action(
                 "Round", lambda: self.soften(Round), "F", "Round the picked edges"
             ),
@@ -143,14 +187,20 @@ class MainWindow(QMainWindow):
             "hollow": action(
                 "Hollow", self.add_hollow, "W", "Empty the part, open at the picked face"
             ),
+            "repeat": action(
+                "Repeat", self.add_repeat, "E", "Copy a step in rows or around a circle"
+            ),
+            "mirror": action("Mirror", self.add_mirror, "M", "Make the other half"),
             "updates": action("Check for updates...", self.updater.check),
             "about": action("About Datum", self.show_about),
         }
         # Y is the other redo key people expect on Windows; Ctrl+Shift+Z works as well.
         a["redo"].setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        slots = [lambda n=name: self.viewer.set_view(n) for name in VIEWS]
+        self._fine_while_drawing += slots
         views = [
-            action(name, lambda n=name: self.viewer.set_view(n), str(number), f"{name} view")
-            for number, name in enumerate(VIEWS, start=1)
+            action(name, slot, str(number), f"{name} view")
+            for number, (name, slot) in enumerate(zip(VIEWS, slots), start=1)
         ]
 
         for title, items in (
@@ -166,10 +216,18 @@ class MainWindow(QMainWindow):
 
         bar = self.addToolBar("Tools")
         bar.setMovable(False)
-        for group in (DRAW, SHAPE, ["undo", "redo"], ["export"]):
+        for group in (DRAW, SHAPE):
             bar.addActions([a[name] for name in group])
             bar.addSeparator()
-        bar.addActions(views)
+        for name in DRAW:
+            a[name].setCheckable(True)
+        self.addToolBarBreak()
+        second = self.addToolBar("View")
+        second.setMovable(False)
+        for group in (["undo", "redo"], ["export"]):
+            second.addActions([a[name] for name in group])
+            second.addSeparator()
+        second.addActions(views)
 
     # --- keeping the screen up to date ------------------------------------
 
@@ -205,17 +263,17 @@ class MainWindow(QMainWindow):
         if self.document.step(failed_id) is None:  # deleted, and not rebuilt yet
             failed_id, problem = None, ""
         self.panel.show_steps(steps, self.chosen_id, failed_id, problem)
-        self.viewer.show_outlines(self._outlines())
+        self.viewer.show_outlines(self._outlines(), self._guides())
         if not self.busy:
             self.size_label.setText(self.size.describe() if self.size else "No solid yet")
 
         a = self.actions_by_name
-        a["undo"].setEnabled(self.document.can_undo)
+        a["undo"].setEnabled(self.document.can_undo or self.sketcher.active)
         a["redo"].setEnabled(self.document.can_redo)
         waiting = bool(self.document.waiting_sketches())
         a["pull"].setEnabled(waiting)
         a["pocket"].setEnabled(waiting and part is not None)
-        for name in ("holes", "round", "chamfer", "hollow"):
+        for name in ("holes", "round", "chamfer", "hollow", "repeat", "mirror"):
             a[name].setEnabled(part is not None)
         for name in ("export", "export_step"):
             a[name].setEnabled(part is not None and not self.busy)
@@ -236,6 +294,19 @@ class MainWindow(QMainWindow):
             if step.on is None or step.id in places:
                 flats += hole_outlines(step, self.result.part, places.get(step.id))
         return flats
+
+    def _guides(self) -> list:
+        places = self.result.places
+        found = []
+        for step in self.document.steps:
+            if step.id not in places or step.id == self.chosen_id and step.kind != "line":
+                continue
+            if isinstance(step, GuideLine):
+                ends = (places[step.id].point(*spot) for spot in step.ends())
+                found.append(Edge.make_line(*ends))
+            elif getattr(step, "guide", False):
+                found += [edge for _, edge in sketch_sides(step, places[step.id])]
+        return found
 
     def show_picked(self, shapes) -> None:
         self.picked = shapes
@@ -266,8 +337,64 @@ class MainWindow(QMainWindow):
             self._tell(str(error))
         self.refresh()
 
-    def draw(self, step_type) -> None:
-        """Draw on the picked face, or on the ground if nothing is picked."""
+    def start_drawing(self, step_type, curved=False) -> None:
+        """Draw with the mouse on the picked face, or on the ground if nothing is picked."""
+        try:
+            self._drawing_on = self._picked_place()
+        except DesignError as error:
+            self._tell(str(error))
+            self._show_drawing()
+            return
+        shape = self.result.part.wrapped if self.result.part is not None else None
+        place = face_placement(self._picked_faces()[0]) if self._drawing_on else GROUND
+        spots = find_spots(place, self.document.steps, self.result.places, shape)
+        self.viewer.look_at(place)
+        self.sketcher.start(step_type, place, spots, curved)
+
+    def draw_line(self) -> None:
+        self._draw_side(curved=False)
+
+    def draw_arc(self) -> None:
+        self._draw_side(curved=True)
+
+    def _draw_side(self, curved) -> None:
+        if self.sketcher.outline is not None:
+            self.sketcher.bend(curved)
+        else:
+            self.sketcher.stop()
+            self.start_drawing(Outline, curved)
+
+    def add_drawing(self, step_type, sizes) -> None:
+        """Keep what was just drawn, ready for typing its exact size."""
+        settings = {**self._drawing_on, **sizes}
+        if step_type is Outline and self._drawing_on:
+            settings |= {"x": 0.0, "y": 0.0}  # its corners already say where it is
+        if step_type is GuideLine and not sizes and self._drawing_on:
+            settings |= {"x": settings["x"] - 20, "x2": settings["x"] + 20, "y2": settings["y"]}
+        self.add(step_type, **settings)
+        self.panel.focus_first()
+
+    def _show_drawing(self) -> None:
+        a, drawing = self.actions_by_name, self.sketcher
+        curved = drawing.outline is not None and drawing.outline.curved
+        now = {
+            Rectangle: "rectangle", Circle: "circle", Slot: "slot", Polygon: "polygon",
+            GuideLine: "guide", Outline: "arc" if curved else "line",
+        }.get(drawing.kind)
+        for name in DRAW:
+            a[name].setChecked(name == now)
+        a["undo"].setEnabled(self.document.can_undo or drawing.active)
+        self.hint.setText(drawing.hint if drawing.active else HINT)
+
+    def _show_size(self, text, where) -> None:
+        if text:
+            spot = self.viewer.mapToGlobal(where).toPoint()
+            QToolTip.showText(spot, text, self.viewer)
+        else:
+            QToolTip.hideText()
+
+    def put(self, step_type) -> None:
+        """Add a step to the picked face, or the normal place if nothing is picked."""
         try:
             self.add(step_type, **self._picked_place())
         except DesignError as error:
@@ -299,6 +426,28 @@ class MainWindow(QMainWindow):
 
     def add_pocket(self) -> None:
         self._use_sketch(Pocket)
+
+    def _step_to_copy(self):
+        """The chosen step if it can be copied, or else the newest one that can."""
+        able = [
+            s
+            for s in self.document.steps
+            if isinstance(s, CAN_COPY) and not (isinstance(s, Mirror) and s.what == "part")
+        ]
+        chosen = [
+            s for s in able if self.chosen_id in (s.id, getattr(s, "sketch", None))
+        ]
+        return (chosen or able)[-1]
+
+    def add_repeat(self) -> None:
+        target = self._step_to_copy()
+        self.add(Repeat, target=target.id)
+
+    def add_mirror(self) -> None:
+        target = self._step_to_copy()
+        # Mirroring the first solid means making the other half of everything.
+        first = next(s for s in self.document.steps if isinstance(s, Pull))
+        self.add(Mirror, target=target.id, what="part" if target is first else "step")
 
     def _picked_edges(self) -> tuple:
         if not self.picked:
@@ -337,6 +486,7 @@ class MainWindow(QMainWindow):
                 settings = self._picked_place()
                 if not settings:
                     raise DesignError("Click a face on the part first.")
+                settings |= step.centred_on(settings["x"], settings["y"])
             self._must_be_earlier(step, settings)
             self.document.change(step_id, **settings)
         except DesignError as error:
@@ -365,6 +515,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Deleted {names}. Undo brings it back.", 5000)
 
     def undo(self) -> None:
+        if self.sketcher.active:
+            self.sketcher.take_back()
+            return
         self.document.undo()
         self.refresh()
 
@@ -375,6 +528,7 @@ class MainWindow(QMainWindow):
     # --- files ------------------------------------------------------------
 
     def _use(self, document, path) -> None:
+        self.sketcher.stop()
         self.document, self.path, self.chosen_id = document, path, None
         self._asked_for = document.steps
         self.rebuilder.ask(document.steps, new_design=True)

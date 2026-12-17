@@ -11,11 +11,12 @@ from pathlib import Path
 from build123d import GeomType
 from OCP.TopAbs import TopAbs_EDGE
 from PySide6.QtCore import QElapsedTimer, QEvent, QPoint, QPointF, Qt, QThread
-from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from datum.build import export_step
+from datum.build import GROUND, export_step
+from datum.geometry import face_placement
 from datum.model import Document
 
 LEFT, RIGHT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
@@ -232,6 +233,189 @@ def _make_case(tools) -> None:
     )
 
 
+def _make_motor_plate(tools) -> None:
+    """The stage 1C test part: a NEMA 17 motor plate, drawn with the mouse.
+
+    The motor has a 22 mm ring in the middle and M3 screws 31 mm apart. Every hole is a
+    slot, so the motor can slide 10 mm to tighten a belt.
+    """
+    window, viewer, out = tools["window"], tools["viewer"], tools["out"]
+    press, choose, key, pixel = tools["press"], tools["choose"], tools["key"], tools["pixel"]
+    drag_on, click, click_at = tools["drag_on"], tools["click"], tools["click_at"]
+    type_in, pick_step, check = tools["type_in"], tools["pick_step"], tools["check"]
+    picture, settle, mouse = tools["picture"], tools["settle"], tools["mouse"]
+
+    def solid():
+        return window.result.part
+
+    def chosen():
+        return window.document.step(window.chosen_id)
+
+    def start(name):
+        window.actions_by_name[name].trigger()
+        settle()
+
+    def hover(place, x, y):
+        mouse(QEvent.Type.MouseMove, pixel(place, x, y), NONE, NONE)
+        settle()
+
+    window._use(Document(), None)
+    settle()
+    # A guide up the middle, then half of the plate against it: lines and one arc.
+    start("guide")
+    check("drawing looks straight at the ground", viewer.view.Camera().Direction().Z() < -0.999)
+    drag_on(GROUND, (0, -40), (0, 40))
+    line = chosen()
+    ends = (line.x, line.y), (line.x2, line.y2)
+    check("a guide line is drawn where it was dragged", ends == ((0, -40), (0, 40)), str(ends))
+
+    start("line")
+    for spot in ((0, -30), (35, -30), (35, 20)):
+        click(pixel(GROUND, *spot))
+    start("arc")
+    click(pixel(GROUND, 25, 30))
+    hover(GROUND, 31, 26)
+    picture("11-drawing")
+    click(pixel(GROUND, 31, 26))
+    start("line")
+    click(pixel(GROUND, -0.2, 30.2))  # close to the guide, so it snaps onto it
+    click(pixel(GROUND, 20, 0))
+    start("undo")  # takes back that last corner, not the whole shape
+    click(pixel(GROUND, 0.3, -29.8))
+    shape = chosen()
+    spots = [(c.x, c.y) for c in shape.corners] if shape.kind == "outline" else shape
+    wanted = [(0, -30), (35, -30), (35, 20), (25, 30), (0, 30)]
+    check("lines and an arc close into a shape", spots == wanted, str(spots))
+    check("the arc went through the click", shape.corners[2].arc > 1, shape.summary())
+    press("pull")
+    type_in("height", "5")
+    press("mirror")
+    check("mirror makes the other half", window.size_label.text().startswith("70 × 60 × 5 mm"),
+          window.size_label.text())
+    check("in one piece", len(solid().solids()) == 1)
+
+    def on_top():
+        viewer.set_view("Top")
+        click_at(0, -27, 5)
+        check("the top is picked", len(window.picked) == 1, window.face_label.text())
+        return face_placement(window.picked[0])
+
+    # The slot for the ring: from one end to the other, then its exact width.
+    top = on_top()
+    start("slot")
+    drag_on(top, (-10, 0), (10, 0))
+    check("a size box is ready for typing", window.panel.boxes["length"].hasFocus()
+          or not window.isActiveWindow())
+    type_in("length", "32.5")
+    type_in("width", "22.5")
+    press("pocket")
+    choose("reach", "all")
+    # One screw slot, then three more like it.
+    top = on_top()
+    start("slot")
+    drag_on(top, (-20, -20), (-10, -20))
+    slot = chosen()
+    check("a slot can be dragged", (slot.length, slot.turn) == (15, 0), slot.summary())
+    type_in("x", "-15.5")
+    type_in("y", "-15.5")
+    type_in("length", "13.4")
+    type_in("width", "3.4")
+    press("pocket")
+    choose("reach", "all")
+    before = solid().volume
+    press("repeat")
+    type_in("rows", "2")
+    type_in("spacing_x", "31")
+    type_in("spacing_y", "31")
+    one = (10 * 3.4 + math.pi * 1.7**2) * 5
+    check("one slot becomes four", abs(before - solid().volume - 3 * one) < 0.01)
+    # A screw hole with a trap for an M4 nut in one corner, mirrored to the other side.
+    top = on_top()
+    start("circle")
+    drag_on(top, (30, -25), (35, -25))
+    type_in("diameter", "4.5")
+    press("pocket")
+    choose("reach", "all")
+    press("mirror")
+    top = on_top()
+    start("polygon")
+    drag_on(top, (30, -25), (35, -25))
+    type_in("size", "7.2")
+    type_in("turn", "0")
+    press("pocket")
+    type_in("depth", "3")
+    before = solid().volume
+    press("mirror")
+    nut = (6 * 3.6**2 * math.tan(math.pi / 6) - math.pi * 2.25**2) * 3
+    check("one nut trap becomes two", abs(before - solid().volume - nut) < 0.01)
+    viewer.set_view("Home")
+    picture("12-motor-plate")
+    steps, faces = window.document.steps, len(solid().faces())
+
+    # A bigger plate with its screws 47.14 mm apart. Only early sizes change.
+    row = next(i for i, s in enumerate(steps) if s.kind == "outline")
+    pick_step(row)
+    table = window.panel.boxes["corners"]
+    for spot, (x, y) in enumerate(((0, -40), (45, -40), (45, 30), (35, 40), (0, 40))):
+        table.item(spot, 0).setText(str(x))
+        table.item(spot, 1).setText(str(y))
+    settle()
+    for setting, value in (("spacing_x", "47.14"), ("spacing_y", "47.14")):
+        pick_step(next(i for i, s in enumerate(steps) if s.kind == "repeat"))
+        type_in(setting, value)
+    small = [i for i, s in enumerate(steps) if s.kind == "slot"][1]
+    pick_step(small)
+    type_in("x", "-23.57")
+    type_in("y", "-23.57")
+    for row in (i for i, s in enumerate(steps) if s.kind in ("circle", "polygon")):
+        pick_step(row)
+        type_in("x", "39")
+        type_in("y", "-35")
+    viewer.set_view("Home")
+    picture("13-motor-plate-changed")
+    size = window.size_label.text()
+    check("the plate grows on both sides", size.startswith("90 × 80 × 5 mm"), size)
+    check("every slot and trap is still there",
+          window.result.failed_id is None and len(solid().faces()) == faces,
+          window.panel.problem.text() or f"{len(solid().faces())} faces")
+    while window.document.steps != steps and window.document.can_undo:
+        press("undo")
+    check("undo goes back to the small plate", window.document.steps == steps)
+    check("the plate saves", window.save_to(out / "motor-plate.datum.json"))
+    volume = solid().volume
+    window._use(Document(), None)
+    check("and opens again", window.open_from(out / "motor-plate.datum.json"))
+    settle()
+    check("as the same plate", abs(solid().volume - volume) < 0.01)
+
+    # Drawing on the side of something, and changing your mind.
+    window._use(Document(), None)
+    settle()
+    start("rectangle")
+    drag_on(GROUND, (-20, -10), (30, 20))
+    box = chosen()
+    check("a rectangle is dragged corner to corner",
+          (box.width, box.depth, box.x, box.y) == (50, 30, 5, 5), box.summary())
+    press("pull")
+    type_in("height", "30")
+    viewer.set_view("Home")
+    view = viewer.view.Camera().Direction()
+    click_at(5, -10, 15)
+    front = face_placement(window.picked[0])
+    start("circle")
+    drag_on(front, (5, 15), (15, 15))
+    ring = chosen()
+    check("a circle is drawn on the side", ring.on is not None and ring.on.label == "Front"
+          and (ring.diameter, ring.x, ring.y) == (20, 5, 15), ring.summary())
+    check("the view comes back after drawing",
+          viewer.view.Camera().Direction().IsEqual(view, 0.001))
+    count = len(window.document.steps)
+    start("circle")
+    key(Qt.Key.Key_Escape)
+    check("Esc stops drawing", not window.sketcher.active
+          and len(window.document.steps) == count)
+
+
 def run(app, window, folder) -> int:
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -301,6 +485,20 @@ def run(app, window, folder) -> int:
     def press(name):
         window.actions_by_name[name].trigger()
         settle()
+        if window.sketcher.active:
+            key(Qt.Key.Key_Return)  # just place it, to type its sizes
+
+    def key(which, text=""):
+        for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            app.sendEvent(viewer, QKeyEvent(kind, which, Qt.KeyboardModifier.NoModifier, text))
+        settle()
+
+    def pixel(place, x, y):
+        return viewer.pixel_of(*place.point(x, y))
+
+    def drag_on(place, start, end):
+        """Drag from one spot to another on the face being drawn on."""
+        drag(pixel(place, *start), pixel(place, *end))
 
     def type_in(setting, text):
         """Type into one of the boxes and press Enter, like a person would."""
@@ -483,6 +681,7 @@ def run(app, window, folder) -> int:
         check("and the same part", abs(again - right) < 0.01, f"{again:.2f} mm³")
 
         _make_case(locals())
+        _make_motor_plate(locals())
     except Exception:
         failed += 1
         lines.append("FAIL  crashed\n" + traceback.format_exc())

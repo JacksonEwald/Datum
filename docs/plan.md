@@ -103,16 +103,16 @@ The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it 
 
 Shown on: a case for a Raspberry Pi 4, in [examples](../examples). Openings stay where they were drawn, measured from the ground, so thicker floors don't lift them. Named sizes in stage 2 will tie sizes like those together.
 
-**1C, drawing and repeating: next**
+**1C, drawing and repeating: done in 0.3.0**
 
 - Draw with the mouse as well as typing: lines, arcs, polygons and slots
 - Snap to ends, centres and crossings
 - Construction lines, which guide a sketch but don't become part of it
 - Mirror, and repeat in rows and circles
 
-Shown on: a motor plate with slotted holes, so the motor can slide to tighten a belt.
+Shown on: a [NEMA 17 motor plate](../examples/nema-17-motor-plate.datum.json) with slotted holes, so the motor can slide to tighten a belt.
 
-**1D, history and measuring**
+**1D, history and measuring: next**
 
 - Rename steps, switch them off and on, and reorder them where that's possible
 - Show clearly when a step depends on something that's gone
@@ -217,4 +217,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Stage 1C: drawing with the mouse, snapping, lines, arcs, polygons, and mirroring.
+Stage 1D: renaming, switching off and reordering steps, and measuring the part.

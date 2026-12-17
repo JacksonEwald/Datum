@@ -13,14 +13,18 @@ import time
 from dataclasses import asdict, dataclass, fields, replace
 from typing import ClassVar
 
-# 2 added faces, edges, pockets, rounding and hollow parts. Version 1 files still open.
-FORMAT_VERSION = 2
+# 2 added faces, edges, pockets, rounding and hollow parts.
+# 3 added outlines, polygons, guides, repeats and mirrors. Older files still open.
+FORMAT_VERSION = 3
+# Settings that older versions didn't have. Their steps get the normal value.
+ADDED_IN = {"on": 2, "guide": 3}
 
 BIGGEST = 2000.0
 SIZE = (0.01, BIGGEST)
 PLACE = (-BIGGEST, BIGGEST)
 COUNT = (1, 20)
 TURN = (-180.0, 180.0)
+MOST_COPIES = 400
 
 
 class DesignError(Exception):
@@ -67,6 +71,10 @@ class _OnFace(_Step):
     def refs(self) -> tuple:
         return (self.on,) if self.on else ()
 
+    def centred_on(self, x, y) -> dict:
+        """The settings that put its middle here."""
+        return {"x": x, "y": y}
+
 
 @dataclass(frozen=True)
 class Rectangle(_OnFace):
@@ -80,6 +88,7 @@ class Rectangle(_OnFace):
     x: float = 0.0
     y: float = 0.0
     on: FaceRef | None = None  # None means the ground
+    guide: bool = False  # only helps with drawing, and never becomes part of the solid
 
     def summary(self) -> str:
         return f"{self.width:g} × {self.depth:g} mm"
@@ -96,6 +105,7 @@ class Circle(_OnFace):
     x: float = 0.0
     y: float = 0.0
     on: FaceRef | None = None  # None means the ground
+    guide: bool = False  # only helps with drawing, and never becomes part of the solid
 
     def summary(self) -> str:
         return f"{self.diameter:g} mm across"
@@ -118,6 +128,7 @@ class Slot(_OnFace):
     x: float = 0.0
     y: float = 0.0
     on: FaceRef | None = None
+    guide: bool = False  # only helps with drawing, and never becomes part of the solid
 
     def check(self) -> None:
         if self.length <= self.width:
@@ -125,6 +136,142 @@ class Slot(_OnFace):
 
     def summary(self) -> str:
         return f"{self.length:g} × {self.width:g} mm"
+
+
+@dataclass(frozen=True)
+class Polygon(_OnFace):
+    """A shape with equal sides. Its size is flat to flat, the way nuts are measured."""
+
+    kind: ClassVar[str] = "polygon"
+    title: ClassVar[str] = "Polygon"
+    limits: ClassVar[dict] = {"sides": (3, 60), "size": SIZE, "turn": TURN, "x": PLACE, "y": PLACE}
+
+    id: int
+    sides: int = 6
+    size: float = 10.0
+    turn: float = 0.0  # degrees
+    x: float = 0.0
+    y: float = 0.0
+    on: FaceRef | None = None
+    guide: bool = False
+
+    def summary(self) -> str:
+        return f"{self.sides} sides, {self.size:g} mm"
+
+    def points(self) -> list[tuple[float, float]]:
+        """The corners, starting so that one side lies flat along the bottom."""
+        half = math.pi / self.sides
+        reach = self.size / 2 / math.cos(half)
+        first = math.radians(self.turn) - math.pi / 2 - half
+        return [
+            (
+                self.x + reach * math.cos(first + 2 * half * i),
+                self.y + reach * math.sin(first + 2 * half * i),
+            )
+            for i in range(self.sides)
+        ]
+
+
+@dataclass(frozen=True)
+class Corner:
+    """A corner of an outline, and the side from here to the next corner."""
+
+    number: int  # never changes, so the side keeps its name when the corner moves
+    x: float
+    y: float
+    arc: float = 0.0  # how far the side bulges outwards from straight, in mm
+
+
+@dataclass(frozen=True)
+class Outline(_OnFace):
+    """Lines and arcs joined into one closed shape."""
+
+    kind: ClassVar[str] = "outline"
+    title: ClassVar[str] = "Outline"
+    limits: ClassVar[dict] = {"x": PLACE, "y": PLACE}
+
+    id: int
+    corners: tuple[Corner, ...]
+    x: float = 0.0  # moves the whole shape
+    y: float = 0.0
+    on: FaceRef | None = None
+    guide: bool = False
+
+    def check(self) -> None:
+        curved = any(corner.arc for corner in self.corners)
+        if len(self.corners) < (2 if curved else 3):
+            raise DesignError("An outline needs at least three corners, or two and an arc.")
+        if len(self.corners) > 500:
+            raise DesignError("That's too many corners for one outline.")
+        for here, there in zip(self.corners, (*self.corners[1:], self.corners[0])):
+            if math.dist((here.x, here.y), (there.x, there.y)) < 0.01:
+                raise DesignError("Two corners of this outline are in the same place.")
+            for value in (here.x, here.y, here.arc):
+                if not -BIGGEST <= value <= BIGGEST:
+                    raise DesignError(f"Corners have to be within {BIGGEST:g} mm of the middle.")
+        if len({corner.number for corner in self.corners}) != len(self.corners):
+            raise DesignError("Two corners of this outline have the same number.")
+
+    def summary(self) -> str:
+        arcs = sum(1 for corner in self.corners if corner.arc)
+        lines = len(self.corners) - arcs
+        return ", ".join(_count(range(n), w) for n, w in ((lines, "line"), (arcs, "arc")) if n)
+
+    def centred_on(self, x, y) -> dict:
+        wide, tall = [c.x for c in self.corners], [c.y for c in self.corners]
+        return {
+            "x": x - (min(wide) + max(wide)) / 2,
+            "y": y - (min(tall) + max(tall)) / 2,
+        }
+
+    def sides(self) -> list[tuple[int, tuple, tuple, tuple]]:
+        """Every side as (number, start, middle, end)."""
+        spots = [(c.x + self.x, c.y + self.y) for c in self.corners]
+        # Bulging outwards depends on which way round it was drawn.
+        area = sum(
+            a[0] * b[1] - b[0] * a[1] for a, b in zip(spots, (*spots[1:], spots[0]))
+        )
+        out = 1 if area >= 0 else -1
+        found = []
+        for corner, a, b in zip(self.corners, spots, (*spots[1:], spots[0])):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length = math.hypot(dx, dy)
+            push = out * corner.arc / length
+            middle = ((a[0] + b[0]) / 2 + dy * push, (a[1] + b[1]) / 2 - dx * push)
+            found.append((corner.number, a, middle, b))
+        return found
+
+
+@dataclass(frozen=True)
+class GuideLine(_OnFace):
+    """A line to draw against. It never becomes part of the solid."""
+
+    kind: ClassVar[str] = "line"
+    title: ClassVar[str] = "Guide line"
+    limits: ClassVar[dict] = {"x": PLACE, "y": PLACE, "x2": PLACE, "y2": PLACE}
+
+    id: int
+    x: float = -50.0
+    y: float = 0.0
+    x2: float = 50.0
+    y2: float = 0.0
+    on: FaceRef | None = None
+
+    def check(self) -> None:
+        if math.dist((self.x, self.y), (self.x2, self.y2)) < 0.01:
+            raise DesignError("A guide line needs two different ends.")
+
+    def centred_on(self, x, y) -> dict:
+        across, up = x - (self.x + self.x2) / 2, y - (self.y + self.y2) / 2
+        return {
+            "x": self.x + across, "y": self.y + up, "x2": self.x2 + across, "y2": self.y2 + up,
+        }
+
+    def ends(self) -> tuple:
+        return (self.x, self.y), (self.x2, self.y2)
+
+    def summary(self) -> str:
+        return f"{math.dist(*self.ends()):.4g} mm"
 
 
 @dataclass(frozen=True)
@@ -259,16 +406,86 @@ class Hollow(_Step):
         return f"{self.wall:g} mm walls"
 
 
+@dataclass(frozen=True)
+class Repeat(_Step):
+    """More copies of an earlier step, in rows or around a circle."""
+
+    kind: ClassVar[str] = "repeat"
+    title: ClassVar[str] = "Repeat"
+    limits: ClassVar[dict] = {
+        "columns": (1, 100),
+        "rows": (1, 100),
+        "spacing_x": PLACE,
+        "spacing_y": PLACE,
+        "count": (2, 200),
+        "x": PLACE,
+        "y": PLACE,
+        "angle": (-360.0, 360.0),
+    }
+    choices: ClassVar[dict] = {"way": ("rows", "circle")}
+
+    id: int
+    target: int
+    way: str = "rows"
+    columns: int = 2
+    rows: int = 1
+    spacing_x: float = 20.0
+    spacing_y: float = 20.0
+    count: int = 4
+    x: float = 0.0  # the middle of the circle
+    y: float = 0.0
+    angle: float = 360.0
+
+    def check(self) -> None:
+        if self.way == "rows":
+            if not 2 <= self.columns * self.rows <= MOST_COPIES:
+                raise DesignError(f"Repeat needs between 2 and {MOST_COPIES} in total.")
+            if (self.columns > 1 and not self.spacing_x) or (self.rows > 1 and not self.spacing_y):
+                raise DesignError("Repeat: the spacing can't be zero.")
+        elif not self.angle:
+            raise DesignError("Repeat: the angle can't be zero.")
+
+    def summary(self) -> str:
+        if self.way == "circle":
+            return f"{self.count} around a circle"
+        return f"{self.columns} × {self.rows}"
+
+
+@dataclass(frozen=True)
+class Mirror(_Step):
+    """The other half: of the whole part, or of one earlier step."""
+
+    kind: ClassVar[str] = "mirror"
+    title: ClassVar[str] = "Mirror"
+    limits: ClassVar[dict] = {"at": PLACE}
+    choices: ClassVar[dict] = {"what": ("part", "step"), "across": ("x", "y", "z")}
+
+    id: int
+    target: int
+    what: str = "part"
+    across: str = "x"
+    at: float = 0.0
+
+    def summary(self) -> str:
+        sides = {"x": "left to right", "y": "front to back", "z": "top to bottom"}[self.across]
+        return f"{'whole part' if self.what == 'part' else 'one step'}, {sides}"
+
+
 def _count(things, word) -> str:
     return f"{len(things)} {word}{'' if len(things) == 1 else 's'}"
 
 
-SKETCHES = (Rectangle, Circle, Slot)
+SKETCHES = (Rectangle, Circle, Slot, Polygon, Outline)
+DRAWINGS = (*SKETCHES, GuideLine)
 USES_SKETCH = (Pull, Pocket)
+COPIES = (Repeat, Mirror)
+CAN_COPY = (Pull, Pocket, Holes, *COPIES)  # what a repeat or mirror can work on
 EDGE_STEPS = (Round, Chamfer)
 STEP_TYPES = {
     step.kind: step
-    for step in (Rectangle, Circle, Slot, Pull, Pocket, Holes, Round, Chamfer, Hollow)
+    for step in (
+        *DRAWINGS, Pull, Pocket, Holes, Round, Chamfer, Hollow, Repeat, Mirror
+    )
 }
 
 
@@ -304,7 +521,11 @@ class Document:
     def waiting_sketches(self) -> list:
         """Sketches that haven't been pulled or cut yet."""
         used = {s.sketch for s in self.steps if isinstance(s, USES_SKETCH)}
-        return [s for s in self.steps if isinstance(s, SKETCHES) and s.id not in used]
+        return [
+            s
+            for s in self.steps
+            if isinstance(s, SKETCHES) and s.id not in used and not s.guide
+        ]
 
     @property
     def changed(self) -> bool:
@@ -350,11 +571,12 @@ class Document:
 
     def delete(self, step_id) -> list:
         """Delete a step and anything that can't exist without it."""
-        gone = [
-            s
-            for s in self.steps
-            if s.id == step_id or (isinstance(s, USES_SKETCH) and s.sketch == step_id)
-        ]
+        lost, gone = {step_id}, []
+        for s in self.steps:
+            needs = getattr(s, "sketch", getattr(s, "target", None))
+            if s.id in lost or needs in lost:
+                lost.add(s.id)
+                gone.append(s)
         self._set(s for s in self.steps if s not in gone)
         return gone
 
@@ -439,6 +661,15 @@ def _read_edge(value):
     return EdgeRef(a, b) if a and b else None
 
 
+def _read_corner(value):
+    if not isinstance(value, dict) or type(value.get("number")) is not int:
+        return None
+    sizes = [_read_setting(name, float, value.get(name)) for name in ("x", "y", "arc")]
+    if value["number"] < 0 or not all(good for good, _ in sizes):
+        return None
+    return Corner(value["number"], *(size for _, size in sizes))
+
+
 def _read_setting(name, kind, value):
     """One setting from a file. Returns (is it good, the value)."""
     if name == "on":
@@ -448,6 +679,11 @@ def _read_setting(name, kind, value):
         if not isinstance(value, list) or len(value) > 1000:
             return False, None
         found = tuple((_read_edge if name == "edges" else _read_face)(v) for v in value)
+        return None not in found, found
+    if name == "corners":
+        if not isinstance(value, list) or len(value) > 500:
+            return False, None
+        found = tuple(_read_corner(v) for v in value)
         return None not in found, found
     if kind is float:
         good = type(value) in (int, float) and math.isfinite(value)
@@ -466,8 +702,8 @@ def _read_step(number, saved, earlier, version):
 
     settings = {}
     for field in fields(step_type):
-        if version == 1 and field.name == "on":
-            continue  # version 1 only had the ground
+        if version < ADDED_IN.get(field.name, 1):
+            continue
         if field.name not in saved:
             raise damaged
         good, value = _read_setting(field.name, field.type, saved.get(field.name))
@@ -483,5 +719,8 @@ def _read_step(number, saved, earlier, version):
         if not any(isinstance(s, SKETCHES) and s.id == step.sketch for s in earlier):
             raise damaged
         if any(isinstance(s, USES_SKETCH) and s.sketch == step.sketch for s in earlier):
+            raise damaged
+    if isinstance(step, COPIES):
+        if not any(isinstance(s, CAN_COPY) and s.id == step.target for s in earlier):
             raise damaged
     return step

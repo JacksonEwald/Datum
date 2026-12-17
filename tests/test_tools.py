@@ -138,7 +138,7 @@ def test_every_picked_face_and_edge_is_found_again(shape, sides):
     assert len(made) == sides and all(len(names) == 1 for names in made)
     for shape in body.faces:
         assert any(shape.IsSame(found) for found in body.find_faces(body.face_ref(shape)))
-    for edge, _, _ in body.edges():
+    for edge, _, _ in body.edges:
         (ref,) = body.edge_refs([edge])
         assert any(edge.IsSame(found) for found in body.find_edges(ref))
 

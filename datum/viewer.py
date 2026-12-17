@@ -4,19 +4,22 @@ import ctypes
 import math
 import sys
 
-from OCP.AIS import AIS_InteractiveContext, AIS_SelectionScheme, AIS_Shape
+from OCP.AIS import AIS_InteractiveContext, AIS_Point, AIS_SelectionScheme, AIS_Shape
 from OCP.Aspect import (
     Aspect_DisplayConnection,
     Aspect_GDM_Lines,
     Aspect_GFM_VER,
     Aspect_GT_Rectangular,
     Aspect_TOTP_LEFT_LOWER,
+    Aspect_TypeOfMarker,
 )
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder
 from OCP.BRepBndLib import BRepBndLib
+from OCP.Geom import Geom_CartesianPoint
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from OCP.Graphic3d import (
+    Graphic3d_Camera,
     Graphic3d_MaterialAspect,
     Graphic3d_NameOfMaterial,
     Graphic3d_TypeOfLimit,
@@ -82,10 +85,15 @@ class Viewer(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setMinimumSize(320, 240)
 
         self._shape = None
         self._outlines = []
+        self._guides = []
+        self._preview = []
+        self._before = None  # the camera before drawing started
+        self.drawing = None  # a Sketcher, while something is being drawn
         self._last = QPointF()
         self._pressed_at = None
         self._dragging = False
@@ -161,26 +169,69 @@ class Viewer(QWidget):
             self.view.ZFitAll()
             self.view.Redraw()
 
-    def show_outlines(self, flats) -> None:
-        """Draw flat shapes as orange outlines on top of everything."""
+    def show_outlines(self, flats, guides=()) -> None:
+        """Draw flat shapes as orange outlines on top of everything, and guides in blue."""
         first = not self._outlines and self._shape is None
-        for outline in self._outlines:
-            self.context.Remove(outline, False)
-        self._outlines = []
-        lines = [edge.wrapped for flat in flats for edge in flat.edges()]
-        if lines:
-            # One object for all of them: hundreds of separate ones are slow to draw.
-            together, builder = TopoDS_Compound(), BRep_Builder()
-            builder.MakeCompound(together)
-            for line in lines:
-                builder.Add(together, line)
-            outline = AIS_Shape(together)
-            outline.SetColor(color("#ff9f43"))
-            outline.SetWidth(3)
-            outline.SetZLayer(Graphic3d_ZLayerId_Top)
-            self.context.Display(outline, 0, -1, False)  # -1 = can't be picked
-            self._outlines.append(outline)
+        self._clear(self._outlines, self._guides)
+        self._guides = self._show_lines([e for g in guides for e in g.edges()], "#62b6ff", 1.5)
+        self._outlines = self._show_lines([e for f in flats for e in f.edges()], "#ff9f43", 3)
         if first and self._outlines:
+            self._fit()
+        else:
+            self.view.ZFitAll()
+            self.view.Redraw()
+
+    def _clear(self, *groups) -> None:
+        for shown in groups:
+            for thing in shown:
+                self.context.Remove(thing, False)
+
+    def _show_lines(self, edges, hex_code, width) -> list:
+        """Lines on top of everything that can't be picked."""
+        if not edges:
+            return []
+        # One object for all of them: hundreds of separate ones are slow to draw.
+        together, builder = TopoDS_Compound(), BRep_Builder()
+        builder.MakeCompound(together)
+        for edge in edges:
+            builder.Add(together, edge.wrapped)
+        shown = AIS_Shape(together)
+        shown.SetColor(color(hex_code))
+        shown.SetWidth(width)
+        shown.SetZLayer(Graphic3d_ZLayerId_Top)
+        self.context.Display(shown, 0, -1, False)  # -1 = can't be picked
+        return [shown]
+
+    def show_preview(self, edges, marks) -> None:
+        """What's being drawn right now, and a cross where the mouse has snapped to."""
+        self._clear(self._preview)
+        self._preview = self._show_lines(edges, "#ffd166", 2)
+        for mark in marks:
+            point = AIS_Point(Geom_CartesianPoint(*mark))
+            point.SetMarker(Aspect_TypeOfMarker.Aspect_TOM_PLUS)
+            point.SetColor(color("#ffffff"))
+            point.SetZLayer(Graphic3d_ZLayerId_Top)
+            self.context.Display(point, 0, -1, False)
+            self._preview.append(point)
+        self.view.Redraw()
+
+    def look_at(self, place) -> None:
+        """Look straight at a flat face, until `look_back`."""
+        camera = self.view.Camera()
+        if self._before is None:
+            self._before = Graphic3d_Camera(camera)
+        camera.SetUp(gp_Dir(*place.up))
+        camera.SetDirection(gp_Dir(*(-v for v in place.out)))
+        camera.OrthogonalizeUp()
+        self._fit()
+
+    def look_back(self) -> None:
+        """Return to how things looked before `look_at`."""
+        if self._before is None:
+            return
+        self.view.Camera().Copy(self._before)
+        self._before = None
+        if self._shape is None:
             self._fit()
         else:
             self.view.ZFitAll()
@@ -306,6 +357,20 @@ class Viewer(QWidget):
             self.context.NextSelected()
         self.picked.emit(found)
 
+    def point_on(self, point: QPointF, place) -> tuple[float, float] | None:
+        """Where the mouse is on a flat face, as its across and up positions in mm."""
+        x, y, z, dx, dy, dz = self.view.ConvertWithProj(*self._pixels(point))
+        towards = dx * place.out[0] + dy * place.out[1] + dz * place.out[2]
+        if abs(towards) < 0.02:
+            return None
+        start = [o - p for o, p in zip(place.origin, (x, y, z))]
+        far = sum(s * n for s, n in zip(start, place.out)) / towards
+        return place.position((x + far * dx, y + far * dy, z + far * dz))
+
+    def pixel_size(self) -> float:
+        """How many mm one pixel of the mouse's movement covers."""
+        return self.view.Convert(1000) / 1000 * self.devicePixelRatioF()
+
     def pixel_of(self, x, y, z) -> QPointF:
         """Where a point of the part is on screen."""
         across, down = self.view.Convert(x, y, z)
@@ -343,12 +408,24 @@ class Viewer(QWidget):
             self._fitted = True
             self._fit()
 
+    def keyPressEvent(self, event):
+        if self.drawing is None or not self.drawing.key(event):
+            super().keyPressEvent(event)
+
     def mousePressEvent(self, event):
+        if self.drawing is not None and event.button() == Qt.MouseButton.LeftButton:
+            self.drawing.press(event)
+            return
         self._last = self._pressed_at = event.position()
         self._dragging = False
 
     def mouseMoveEvent(self, event):
         position = event.position()
+        if self.drawing is not None and (
+            not event.buttons() or event.buttons() & Qt.MouseButton.LeftButton
+        ):
+            self.drawing.move(event)
+            return
         if not event.buttons():
             self.aim(position)
             return
@@ -368,6 +445,13 @@ class Viewer(QWidget):
             self.view.Pan(round(step.x() * ratio), round(-step.y() * ratio))
 
     def mouseReleaseEvent(self, event):
+        if self.drawing is not None:
+            if event.button() == Qt.MouseButton.LeftButton:
+                self.drawing.release(event)
+            self._pressed_at = None
+            return
+        if self._pressed_at is None:
+            return  # this press belonged to a drawing that has just finished
         if event.button() == Qt.MouseButton.LeftButton and not self._dragging:
             extra = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
             self.pick(event.position(), more=bool(event.modifiers() & extra))

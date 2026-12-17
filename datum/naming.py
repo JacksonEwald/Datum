@@ -11,6 +11,7 @@ step stops and asks.
 """
 
 import math
+from functools import cached_property
 
 from build123d import Face, GeomType
 from build123d.topology import downcast
@@ -75,9 +76,10 @@ class Body:
 
     # --- edges ------------------------------------------------------------
 
-    def edges(self):
-        """Every edge where two different faces meet: (edge, names, other names)."""
-        around = Ancestors()
+    @cached_property
+    def edges(self) -> list:
+        """Every edge where two different faces meet: (edge, face, other face)."""
+        found, around = [], Ancestors()
         TopExp.MapShapesAndAncestors_s(self.shape, TopAbs_EDGE, TopAbs_FACE, around)
         for i in range(1, around.Extent() + 1):
             edge = around.FindKey(i)
@@ -86,7 +88,8 @@ class Body:
                 if not any(face.IsSame(other) for other in faces):
                     faces.append(face)
             if len(faces) == 2 and not BRep_Tool.Degenerated_s(downcast(edge)):
-                yield edge, faces[0], faces[1]
+                found.append((edge, faces[0], faces[1]))
+        return found
 
     # --- remembering what was picked --------------------------------------
 
@@ -99,7 +102,7 @@ class Body:
     def edge_refs(self, picked) -> tuple[EdgeRef, ...]:
         """Picked edges, plus every edge around a picked face. No repeats."""
         refs = []
-        for edge, one, other in self.edges():
+        for edge, one, other in self.edges:
             if any(shape.IsSame(thing) for shape in picked for thing in (edge, one, other)):
                 a, b = sorted(tuple(sorted(self.names_of(face))) for face in (one, other))
                 if any(_is_vague(name) for name in (*a, *b)):
@@ -132,7 +135,7 @@ class Body:
         """Every edge between the two faces. An opening can leave more than one."""
         a, b = set(ref.a), set(ref.b)
         found, sides = [], ([], [])
-        for edge, one, other in self.edges():
+        for edge, one, other in self.edges:
             for first, second in ((one, other), (other, one)):
                 if self.names_of(first) & a and self.names_of(second) & b:
                     found.append(edge)

@@ -126,6 +126,10 @@ def broken(change):
     broken(lambda d: d["steps"][2].update(on={"names": ["<b>"], "label": "Top"})),
     broken(lambda d: d["steps"].append({"kind": "round", "id": 9, "edges": [], "radius": 1})),
     broken(lambda d: d["steps"].append({"kind": "round", "id": 9, "edges": [{"a": ["2.end"]}], "radius": 1})),
+    broken(lambda d: d["steps"][0].pop("guide")),
+    broken(lambda d: d["steps"].append({"kind": "mirror", "id": 9, "target": 1, "what": "step", "across": "x", "at": 0})),
+    broken(lambda d: d["steps"].append({"kind": "mirror", "id": 9, "target": 2, "what": "step", "across": "w", "at": 0})),
+    broken(lambda d: d["steps"].append({"kind": "outline", "id": 9, "corners": [{"number": 1}], "x": 0, "y": 0, "on": None, "guide": False})),
     broken(lambda d: d["steps"].append({"kind": "pocket", "id": 9, "sketch": 1, "reach": "all", "depth": 1})),
 ])
 def test_damaged_files_are_refused_with_a_message(tmp_path, make):
