@@ -1,0 +1,181 @@
+name: Windows build
+
+# Runs when I push a version tag such as v0.1.0a1.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install
+        run: pip install -r requirements-dev.txt
+
+      - name: Geometry tests
+        run: python -m pytest -q tests
+
+      - name: Package
+        run: |
+          pyinstaller --noconfirm --log-level WARN packaging/datum.spec
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -c "from datum import __version__ as v; assert 'v' + v == '${{ github.ref_name }}', v"
+          if ($LASTEXITCODE -ne 0) { throw "The tag and the program disagree about the version" }
+
+      - name: Make the installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          & $iscc /Q "/DVersion=$version" packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # GitHub's machines have no graphics card, so copies of the program get
+      # software graphics for this check. The installer was made before this and
+      # doesn't include them. The download is pinned to one exact file.
+      #   mesa: current software graphics. This one has to pass.
+      #   old:  Qt's own copy from 2016. Only for comparing.
+      - name: Check the packaged program with a fake mouse
+        shell: pwsh
+        env:
+          MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-msvc.7z
+          MESA_SHA256: 64e84cf13d67dd354640bf443ed0445e6a83afd06a5729f0750b3744d633b3f1
+        run: |
+          Invoke-WebRequest $env:MESA_URL -OutFile mesa.7z
+          if ((Get-FileHash mesa.7z -Algorithm SHA256).Hash -ne $env:MESA_SHA256) { throw "Mesa download doesn't match" }
+          7z x mesa.7z -omesa -y | Out-Null
+          Copy-Item dist/Datum test-mesa -Recurse
+          Copy-Item mesa/x64/*.dll test-mesa
+          Copy-Item dist/Datum test-old -Recurse
+          $qt = python -c "import PySide6, os; print(os.path.dirname(PySide6.__file__))"
+          Copy-Item "$qt/opengl32sw.dll" test-old/opengl32.dll
+
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $failed = $false
+          foreach ($run in @("mesa", "1"), @("mesa", "1.25"), @("old", "1")) {
+            $kind, $scale = $run
+            $env:QT_SCALE_FACTOR = $scale
+            $out = "check-output/$kind-$scale"
+            New-Item -ItemType Directory -Force $out | Out-Null
+            $p = Start-Process "test-$kind/Datum.exe" -ArgumentList "--selftest", $out -PassThru -RedirectStandardError "$out/errors.txt"
+            $null = $p.Handle
+            $ok = $p.WaitForExit(180000)
+            if (-not $ok) { $p.Kill(); "TIMED OUT" | Add-Content "$out/errors.txt" }
+            elseif ($p.ExitCode -ne 0) { $ok = $false; "exit code $($p.ExitCode)" | Add-Content "$out/errors.txt" }
+            if (-not $ok -and $kind -eq "mesa") { $failed = $true }
+            Get-Content "$out/*.txt"
+          }
+          if ($failed) { exit 1 }
+
+      # Install it, run the installed copy, update over the top, then remove it.
+      - name: Check the installer
+        shell: pwsh
+        env:
+          GALLIUM_DRIVER: llvmpipe
+        run: |
+          $setup = (Get-Item dist/Datum-*-setup.exe).FullName
+          $app = "$env:LOCALAPPDATA\Programs\Datum"
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Datum.lnk"
+          New-Item -ItemType Directory -Force check-output/installed | Out-Null
+          $log = "$pwd/check-output/installed/installer.txt"
+          function Run($file, $arguments, $seconds) {
+            $p = Start-Process $file -ArgumentList $arguments -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); throw "$file took too long" }
+            if ($p.ExitCode -ne 0) { throw "$file gave exit code $($p.ExitCode)" }
+          }
+          function Check($name, $ok) {
+            "$(if ($ok) { 'PASS' } else { 'FAIL' })  $name" | Tee-Object -FilePath $log -Append
+            if (-not $ok) { throw $name }
+          }
+          Run $setup @("/VERYSILENT", "/NORESTART") 300
+          Check "installs without an administrator" (Test-Path "$app\Datum.exe")
+          Check "is in the Start menu" (Test-Path $link)
+          Check "brings the licences" ((Test-Path "$app\LICENSE.txt") -and (Test-Path "$app\THIRD-PARTY-LICENSES.txt"))
+
+          Copy-Item mesa/x64/*.dll $app
+          Run "$app\Datum.exe" @("--selftest", "check-output/installed") 180
+          Check "the installed program works" $true
+
+          "old" | Set-Content "$app\_internal\left-over.dll"
+          Run $setup @("/SILENT", "/NORESTART", "/UPDATE") 300
+          Start-Sleep 15
+          Check "an update clears out old files" (-not (Test-Path "$app\_internal\left-over.dll"))
+          $running = Get-Process Datum -ErrorAction SilentlyContinue
+          Check "Datum opens again after an update" ($null -ne $running)
+          $running | Stop-Process -Force
+          Start-Sleep 3
+
+          Run "$app\unins000.exe" @("/VERYSILENT", "/NORESTART") 120
+          Start-Sleep 5
+          Check "uninstalls" (-not (Test-Path "$app\Datum.exe") -and -not (Test-Path $link))
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-output
+          path: check-output
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/Datum-*-setup.exe
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+
+      - uses: actions/checkout@v4
+        with:
+          path: code
+          persist-credentials: false
+
+      # Versions like 0.2.0b1 are marked as tests, and Check for updates skips them.
+      - name: Publish the installer
+        if: needs.build.result == 'success'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          base=$(sed -E 's/(a|b|rc)[0-9]+$//' <<< "$version")
+          awk -v want="## $base" '$0 == want {on=1; next} /^## / {on=0} on' code/CHANGELOG.md > notes.md
+          test -s notes.md
+          kind=""
+          case "$version" in *a*|*b*|*rc*) kind="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" files/installer/*.exe --repo "$GITHUB_REPOSITORY" \
+            $kind --title "Datum $version" --notes-file notes.md
+
+      # The result goes to its own branch, so the lab can read it with plain git.
+      - name: Save the check results
+        if: always()
+        run: |
+          mkdir -p files/check-output
+          printf '%s\n' "tag: $GITHUB_REF_NAME" "commit: $GITHUB_SHA" "build: ${{ needs.build.result }}" "publish: ${{ job.status }}" > files/check-output/build.txt
+          ls -l files/installer >> files/check-output/build.txt 2>/dev/null || true
+          cd files/check-output
+          git init -q -b build-report
+          git add -A
+          git -c user.name=build -c user.email=build@localhost commit -qm "Windows build of $GITHUB_REF_NAME"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" build-report
