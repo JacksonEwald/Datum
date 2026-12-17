@@ -6,7 +6,7 @@ A free, offline CAD program for designing 3D prints and robotics parts.
 
 Draw a shape with exact sizes, pull it into a solid, drill holes, and export it for 3D printing. Every step stays editable, so changing one size updates the whole part.
 
-**It's early.** Datum makes plates, spacers, and simple stepped parts well today. Rounded edges, sketching on any face, and a robotics toolbox with screw, bearing and motor mounts are next.
+**It's early.** Datum makes plates, spacers, and simple stepped parts well today. Pockets, rounded edges, hollow shells and sketching on any face are next. A robotics toolbox with screw, bearing and motor mounts comes later.
 
 - **Offline:** no account and no cloud. It only goes online when you click **Check for updates**.
 - **Exact:** it uses Open CASCADE, the same geometry engine as FreeCAD, so a 3.4 mm hole is a true circle.
@@ -51,12 +51,11 @@ A *datum* is the reference point or surface that engineers measure everything el
 
 | Stage | What it adds | Test part | Status |
 |---|---|---|---|
-| 1 | First printable part: sketch, pull, holes, step list, save, STL | Flat plate with four screw holes | **Done** |
-| 2 | Fuller parts: sketch on faces, rounded edges, shells, STEP | L-shaped bracket | Planned |
+| 1 | Modelling tools: sketch, pull, holes, then pockets, rounded edges, shells, sketching on faces, STEP | Electronics case | **First part done** (0.1.0), the rest is next |
+| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | Planned |
 | 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
-| 4 | Smart sketches: rules that hold a sketch together | Motor plate that keeps itself centred | Planned |
-| 5 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
-| 6 | Gears and print checks | Gear pair that turns | Planned |
+| 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
+| 5 | Gears and print checks | Gear pair that turns | Planned |
 
 The full plan, with the problems I expect, is in [docs/plan.md](docs/plan.md).
 

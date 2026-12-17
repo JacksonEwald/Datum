@@ -1,18 +1,30 @@
 # Datum: the plan
 
-*Written 2026-12-16. Stage 1 is done: my test plate measured 80 × 50 × 5 mm in my slicer.*
+*Written 2026-12-16. The first part of stage 1 is done: my test plate measured 80 × 50 × 5 mm in my slicer.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
+
+*Changed 2026-12-17: stage 1 grew to cover a whole electronics case, and smart sketches moved ahead of the robotics toolbox. There are five stages now instead of six.*
 
 ## The goal
 
 I want to design my own 3D prints, and the kind of parts a robotics or tech engineer makes: brackets, mounts, plates, cases, gears, and later a small robot arm.
 
-Datum won't match Fusion 360 or SolidWorks, and it doesn't need to. It has to do my jobs well, and the robotics toolbox (stage 3) is the part that makes it worth having.
+Datum won't match Fusion 360 or SolidWorks, and it doesn't need to. It has to do my jobs well, and the robotics toolbox (stage 3) is the part that makes it worth having: pick a real motor, bearing or screw, and Datum makes the mount for it.
 
 **My one design rule:** don't try to beat professional CAD at everything. Make printable mechanical and robotics parts really easy to design.
 
 **Fully offline:** no accounts, no logins, no cloud. Designs are files on my own computer, and the parts library comes with the program. It runs on Linux and Windows.
+
+**What I hold every new tool to:**
+
+1. Exact sizes, never triangles pretending to be circles.
+2. Every step keeps its settings and can be changed later.
+3. Works with no internet.
+4. Real hardware first: the tools a mechanical or robotics part needs.
+5. Parts have to be printable, so I think about printing from the start.
+6. New tools and parts can be added without rewriting the program.
+7. Nothing that already works gets broken.
 
 **Not in the plan:** buildings, sculpting characters, strength testing, controlling a printer, and several people editing at once. My slicer still turns the STL into printer instructions.
 
@@ -31,18 +43,18 @@ The software that does this maths is called a **geometry kernel**. Writing one i
 | Kernel helper | build123d (Apache 2.0) | Makes OpenCascade much easier to use from Python |
 | Windows, menus, panels | Qt, through PySide6 | A real desktop program on Linux and Windows |
 | 3D view | OpenCascade's own viewer, inside the Qt window | It knows the exact faces and edges, so clicking on one is precise |
-| Sketch rules (stage 4) | `planegcs` | FreeCAD's sketch solver, packaged for Python |
+| Sketch rules (stage 2) | `planegcs` | FreeCAD's sketch solver, packaged for Python |
 | Installer | PyInstaller | Turns it into a program that runs without installing Python |
 
 **Why desktop instead of a browser:** it's offline by nature, there's no big download on each new browser, and it uses the full OpenCascade instead of a cut-down web version. **What I give up:** I can't open it from another device with a link. It runs on the computer I'm sitting at.
 
 **No C++ for now.** The slow maths already happens inside OpenCascade, which is C++. I'd only add my own if I measure something in Python that's too slow.
 
-What I checked on 2026-12-16 (package listings only, I haven't installed or run anything):
+What I checked on 2026-12-16 (before I started building):
 
 - build123d 0.14.0, PySide6 6.12.1 and planegcs 0.9.6 all support Python 3.12 on Linux and Windows.
 - The OpenCascade package is roughly 50 to 70 MB to download, so the finished program will be a few hundred MB.
-- **Not proven yet:** OpenCascade's viewer working inside a PySide6 window on my machines. That's the riskiest piece, so it's the first thing I build.
+- The riskiest piece was OpenCascade's viewer working inside a PySide6 window, so I built that first. It works on Linux and on my Windows computer.
 - Qt, OpenCascade and the sketch solver use LGPL licences. Fine for personal use. If I ever share or sell Datum, I need to read those terms properly first.
 
 ## How it works inside
@@ -50,7 +62,7 @@ What I checked on 2026-12-16 (package listings only, I haven't installed or run 
 1. **The design is a list of steps.** "Sketch a rectangle 60 × 40, pull it 5 mm, cut a 3.4 mm hole here." The solid is rebuilt from the list. Undo, saving, and changing an early size all come from this, so it has to be there from the first day. OpenCascade doesn't do this part. I build it myself.
 2. **A step keeps its settings, never just its result.** A group of M3 holes is saved as "M3, normal fit, 4 holes, 30 × 40 mm apart". Change that to 35 × 45 and all four holes move.
 3. **Each step knows which steps it depends on**, so changing one only rebuilds what comes after it.
-4. **Slow maths should run in the background**, so the window doesn't freeze. Not done yet: stage 1 parts rebuild quickly, and big hole patterns only show a busy cursor (100 holes take about a second on my slow lab computer). Stage 2 needs this.
+4. **Slow maths should run in the background**, so the window doesn't freeze. Not done yet: stage 1 parts rebuild quickly, and big hole patterns only show a busy cursor (100 holes take about a second on my slow lab computer). Rounded edges and shells need this, so it comes with them in 1B.
 5. **Triangles are only for showing and for STL.** The exact shape is always the real one.
 6. **Everything is in millimetres inside.** Inches are only a way to type and show sizes.
 7. **Rules stay separate from the window.** The step list and the geometry never touch Qt, so they can be tested without a screen. This is also what keeps stage 1 from being thrown away later.
@@ -59,41 +71,61 @@ A saved design is a small readable text file (`.datum.json`) with a version numb
 
 ## The stages
 
-Each stage is its own build with its own "begin build". A stage is done when I've made its test part with it myself.
+Each stage has a real test part, and it's done when I've made that part with it myself. Every build needs its own "begin build". Stage 1 is too big for one build, so it's split into parts.
 
-### Stage 1: first printable part
+### Stage 1: a solid set of modelling tools
 
-**Part A, the proof:** a Qt window showing one OpenCascade box that I can spin and click a face on. If that doesn't work well on my machines, I change the 3D view before building anything on top of it.
-
-**Part B, the real thing:**
+**1A, first printable part: done in 0.1.0**
 
 - 3D view with orbit, pan, zoom, a grid, and top/front/side buttons
-- Sketch rectangles and circles on the flat ground plane, with typed sizes and positions
+- Rectangles and circles on the ground, with typed sizes and positions
 - Pull a sketch into a solid
-- Cut round holes, all the way through or to a depth, one at a time or as a rectangle pattern
-- The step list on screen: click a step, change its sizes, and the part rebuilds
-- Measure the part's overall size and volume
+- Round holes, all the way through or to a depth, one at a time or as a rectangle pattern
+- The step list: click a step, change its sizes, and the part rebuilds
+- A step that can't work is marked, with the reason, and the last good part stays on screen
+- Overall size and volume
 - Undo, redo, save, open, and export STL
 
-**Test part:** a 60 × 40 × 5 mm plate with four 3.4 mm holes, spaced 30 × 25 mm.
+The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it to 80 × 50 mm and it measured right in my slicer.
 
-**How it's tested:** a simulated mouse and keyboard makes this exact plate in the real window, changes it, exports it and opens it again, on Linux and on the packaged Windows program.
-
-**Still missing on purpose:** shapes are typed, not drawn with the mouse, and everything starts on the ground.
-
-**Done when:** I change the plate to 80 × 50 mm and the holes to 45 × 35 mm apart, everything updates, the STL opens in my slicer at exactly those sizes, and saving and reopening gives the same part.
-
-### Stage 2: fuller parts
+**1B, the case tools: next**
 
 - Sketch on any flat face of the part
-- Rounded edges, chamfers, and hollow shells
-- Mirror, and repeat in rows and circles
+- Pockets: cut a rectangle, circle or slot into the part, to a depth or all the way through
+- Rounded edges and chamfers
+- Hollow shells with a wall thickness I choose
+- Slow rebuilds run in the background
 - STEP export, for machine shops and other CAD programs
-- Named sizes, such as `wall = 3`, used in several places
 
-**Test part:** an L-shaped bracket with holes and a rounded inside corner.
+**1C, drawing and repeating**
 
-**Done when:** I change the bracket's width, the holes and rounded corner stay correct, and the STEP file opens in FreeCAD.
+- Draw with the mouse as well as typing: lines, arcs, polygons and slots
+- Snap to ends, centres and crossings
+- Construction lines, which guide a sketch but don't become part of it
+- Mirror, and repeat in rows and circles
+
+**1D, history and measuring**
+
+- Rename steps, switch them off and on, and reorder them where that's possible
+- Show clearly when a step depends on something that's gone
+- Measure point to point, diameter, radius, angle and wall thickness, and read the X, Y and Z of a point
+
+**Test part:** an electronics case with a hollow inside, mounting posts, screw holes, cable openings and rounded edges.
+
+**Done when:** I design the case, change its outside size and wall thickness, and everything follows. Saving and reopening keeps every step, the STL opens in my slicer at the right sizes, and the STEP file opens in FreeCAD. 1B has enough to make a first version of the case, so I can test it early.
+
+### Stage 2: smart sketches
+
+- Several joined outlines in one sketch
+- Shape rules: horizontal, vertical, parallel, square, equal, joined, touching, symmetrical, centred
+- Size rules: length, width, diameter, radius, angle, distance between things, and X and Y position
+- Colours that show whether a sketch is fully fixed, can still move, has too many rules, or can't work
+- Clear messages when two rules fight each other
+- Named sizes, such as `wall_thickness = 3`, `mount_spacing = 40` and `case_width = 100`. Changing one updates every step that uses it.
+
+**Test part:** an L-shaped bracket with mounting holes, a rounded inside corner, and a height, width and thickness I can change.
+
+**Done when:** I change the bracket's sizes, and the holes and rounded corner stay where they belong.
 
 ### Stage 3: robotics toolbox
 
@@ -119,16 +151,7 @@ Printed holes usually come out a little small, and every printer is different. I
 
 **Done when:** I print it and a real servo and its screws fit without drilling or filing.
 
-### Stage 4: smart sketches
-
-- Lines and arcs, not only rectangles and circles
-- Rules: parallel, square, equal, centred, touching, and fixed distances
-- Colours that show whether a sketch is fully fixed or can still move
-- Clear messages when two rules fight each other
-
-**Test part:** a motor plate whose hole pattern stays centred when the plate changes size.
-
-### Stage 5: assemblies
+### Stage 4: assemblies
 
 - Several parts in one design
 - Import STEP files of real motors, bearings and boards
@@ -137,7 +160,7 @@ Printed holes usually come out a little small, and every printer is different. I
 
 **Test part:** a small two-joint robot arm, moved through its full range with no collisions.
 
-### Stage 6: gears and print checks
+### Stage 5: gears and print checks
 
 - A gear maker: number of teeth, tooth size, bore, and a little clearance
 - Warnings for thin walls and steep overhangs
@@ -152,7 +175,7 @@ Printed holes usually come out a little small, and every printer is different. I
 | **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | Remember an edge by which step made it and where it sits, not by its number. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
 | **Rounded edges failing** on tricky shapes | Show which step failed and keep the last good part on screen |
 | **Slow rebuilds** on big parts | Save the result after each step and only redo what changed |
-| **The 3D view not working inside Qt** on some computers | Prove it first (stage 1, part A), on Linux and on Windows |
+| **The 3D view not working inside Qt** on some computers | Prove it first at the start of stage 1, on Linux and on Windows. **Done, it works on both.** |
 | **Trying to build everything** | One stage at a time, and no next stage until the test part is made |
 
 ## Testing
@@ -171,15 +194,15 @@ I'll try Onshape or FreeCAD for an hour or two and write down what I like and wh
 
 **How it gets to my Windows computer:** a Windows program has to be packaged on Windows, and the lab is Linux. The plan is for GitHub to package it on one of its own Windows machines, and I download the installer and run it. Windows may warn me the first time because the program isn't signed.
 
-The lab can test the geometry, the step list and saving. Only I can check the 3D view on my real computer, so part A ends with me opening it there.
+The lab can test the geometry, the step list and saving. Only I can check the 3D view on my real computer, so every release gets opened there too.
 
 ## Questions for me
 
 1. Which 3D printer and slicer am I using? This sets the maximum part size and the hole correction.
 2. Which servos, motors or boards do I already have? The toolbox should start with those.
 
-Neither blocks stage 1.
+Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Stage 2: rounded edges, hollow shells, sketching on any face, and STEP files.
+Stage 1B: sketching on any face, pockets, rounded edges, hollow shells, background rebuilds, and STEP files.
