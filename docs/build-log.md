@@ -4,6 +4,41 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 1C: drawing and repeating
+
+*2026-12-17 · [Datum 0.3.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.3.0)*
+
+![A motor plate in Datum, with four screw slots, a long slot in the middle and two nut traps](log/1c-motor-plate.png)
+
+**What works now**
+
+I can draw with the mouse. Drag a rectangle, circle, slot or polygon, or click out any shape from lines and arcs. It snaps to ends, middles, centres, crossings and the grid. The mouse only gets it close: a typed size always wins.
+
+![Drawing half of the plate against a blue guide line, with an arc for the corner](log/1c-drawing.png)
+
+I can also stop making the same thing four times. The four posts in the Raspberry Pi case took eight steps. With **Repeat** it's three: draw one, pull it, repeat it. **Mirror** does the same for the other half of a part.
+
+The test part is a plate for a NEMA 17 motor. Every motor hole is a slot, so the motor can slide 10 mm to tighten a belt. A simulated mouse draws half of the outline against a guide line and mirrors it, then draws one screw slot and repeats it. After that it goes back and changes the early steps to make a bigger plate with its screws further apart. Both halves, all four slots and both nut traps follow, and it's still an exact solid.
+
+![The same plate, bigger, with the screw slots further apart](log/1c-motor-plate-changed.png)
+
+You can open the [motor plate](../examples/nema-17-motor-plate.datum.json) and change it.
+
+**What went wrong**
+
+- **An STL could have a gap in it.** While making random parts I found one where the exact shape was right, but its triangles were missing a piece. That could have been in 0.2.0 too. Now Datum checks that the triangles close up before it saves. If they don't, it makes them another way, and if that doesn't work either it says so instead of saving a bad file.
+- **Mirror fell off the toolbar.** There were too many buttons for one row on a small Windows screen. The Windows check's screenshots showed it, so now a check makes sure every button is visible.
+- **Rounding a lot of edges was slow.** Datum worked out the list of edges again for every edge. Now it does it once.
+
+**What's missing**
+
+- I haven't printed the plate yet.
+- An arc goes through where I click, so getting an exact radius means typing how far it bulges. Radius and other sizes on a drawing come with smart sketches in stage 2.
+- An outline's corners are changed by typing. They can't be dragged yet.
+- A repeat or mirror can't copy a mirror of the whole part.
+
+**Next: 1D, history and measuring.** Renaming, switching off and reordering steps, and measuring the part.
+
 ## 1B: the case tools
 
 *2026-12-17 · [Datum 0.2.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.2.0)*
