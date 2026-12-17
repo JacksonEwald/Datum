@@ -57,7 +57,7 @@ A *datum* is the reference point or surface that engineers measure everything el
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
 | 5 | Gears and print checks | Gear pair that turns | Planned |
 
-The full plan, with the problems I expect, is in [docs/plan.md](docs/plan.md).
+**Follow along:** the [build log](docs/build-log.md) has an entry for each build, with screenshots and what went wrong. The full plan, with the problems I expect, is in [docs/plan.md](docs/plan.md).
 
 Found a bug or have an idea? [Open an issue](https://github.com/JacksonEwald/Datum/issues).
 
