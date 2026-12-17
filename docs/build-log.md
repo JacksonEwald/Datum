@@ -4,6 +4,44 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 1B: the case tools
+
+*2026-12-17 · [Datum 0.2.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.2.0)*
+
+![A case for a Raspberry Pi 4 in Datum, with rounded corners, mounting posts and cable openings](log/1b-case.png)
+
+**What works now**
+
+Datum can make a case, not only a plate. Click any flat face to draw on it, cut pockets, round or chamfer edges, hollow the part out, and save a STEP file for other CAD programs.
+
+The test part is a case for a Raspberry Pi 4, sized from Raspberry Pi's own drawing. A simulated mouse makes it from nothing in the real window, 30 steps in all. Then it goes back and changes the first few steps: a bigger case with thicker walls. Every post, hole and opening is still there, and it's still an exact solid.
+
+![The same case, longer, taller and with thicker walls](log/1b-case-changed.png)
+
+You can open the [case](../examples/raspberry-pi-4-case.datum.json) and its [lid](../examples/raspberry-pi-4-lid.datum.json) and change them.
+
+**The hard part: remembering a face**
+
+If step 13 drills into the top of a post, and then step 1 changes, which face was it? This is the problem every CAD program fights. Datum names each face by the step that made it and the job it has in that step, then follows the name through every cut and round. If a face is really gone, it stops and asks. It never guesses.
+
+![Datum saying the face a hole used is gone, with a button to move it to the picked face](log/1b-pick-again.png)
+
+**What went wrong**
+
+- **The geometry engine crashed.** Making hundreds of random parts found a few edges that crash OpenCascade itself when they're rounded. That would have closed Datum and lost the design. Now the geometry runs in its own process, so Datum stays open and says which step it was.
+- **Slots had confused sides.** A slot's straight side was secretly two halves, so one half was named "left" and the other "right", and rounding it failed.
+- **Cutting one wall cut the floor too.** An opening that touched the floor ran along it to the far side of the case. Now it measures the wall first.
+- **Some edges were nearly impossible to click.** On a face seen from the side, the face won every time. Now the edge wins.
+
+**What's missing**
+
+- I haven't printed the case yet, so it's only proven on screen.
+- Openings are measured from the ground. If the floor gets thicker the posts rise with it, but the openings don't. Named sizes in stage 2 will fix that.
+- Shapes are still typed, not drawn with the mouse.
+- Hollow doesn't work if the corners are already rounded smaller than the wall. Hollow first, then round.
+
+**Next: 1C, drawing and repeating.** Drawing with the mouse, lines, arcs, polygons, snapping and mirroring.
+
 ## 1A: the first printable part
 
 *2026-12-16 · [Datum 0.1.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.1.0)*

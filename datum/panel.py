@@ -4,6 +4,7 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QColor, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDoubleSpinBox,
     QFormLayout,
     QLabel,
@@ -17,30 +18,64 @@ from PySide6.QtWidgets import (
 
 START_HINT = "Click Rectangle or Circle to draw your first shape."
 
-# Setting name, label, and when to show it.
+# Setting name and label. {u} and {v} are the across and up directions of the face
+# it's drawn on: X and Y on the ground, X and Z on the front of a case.
 FORMS = {
     "rectangle": [
-        ("width", "Width (X)"),
-        ("depth", "Depth (Y)"),
-        ("x", "Centre X"),
-        ("y", "Centre Y"),
+        ("width", "Size along {u}"),
+        ("depth", "Size along {v}"),
+        ("x", "Centre {u}"),
+        ("y", "Centre {v}"),
     ],
-    "circle": [("diameter", "Diameter"), ("x", "Centre X"), ("y", "Centre Y")],
-    "pull": [("height", "Height (Z)")],
+    "circle": [("diameter", "Diameter"), ("x", "Centre {u}"), ("y", "Centre {v}")],
+    "slot": [
+        ("length", "Length"),
+        ("width", "Width"),
+        ("turn", "Turned"),
+        ("x", "Centre {u}"),
+        ("y", "Centre {v}"),
+    ],
+    "pull": [("height", "Height")],
+    "pocket": [("reach", "How far"), ("depth", "Depth")],
+    "round": [("radius", "Radius")],
+    "chamfer": [("size", "Size")],
+    "hollow": [("wall", "Wall thickness")],
     "holes": [
         ("diameter", "Diameter"),
         ("through", "All the way through"),
-        ("depth", "Depth from top"),
-        ("columns", "Columns (X)"),
-        ("rows", "Rows (Y)"),
-        ("spacing_x", "Spacing X"),
-        ("spacing_y", "Spacing Y"),
-        ("x", "Centre X"),
-        ("y", "Centre Y"),
+        ("depth", "Depth"),
+        ("columns", "Columns ({u})"),
+        ("rows", "Rows ({v})"),
+        ("spacing_x", "Spacing {u}"),
+        ("spacing_y", "Spacing {v}"),
+        ("x", "Centre {u}"),
+        ("y", "Centre {v}"),
     ],
 }
+CHOICES = {
+    "depth": "To a depth",
+    "wall": "Through one wall",
+    "all": "All the way through",
+}
+AXES = {
+    "": ("X", "Y"),
+    "Top": ("X", "Y"),
+    "Bottom": ("X", "Y"),
+    "Front": ("X", "Z"),
+    "Back": ("X", "Z"),
+    "Left": ("Y", "Z"),
+    "Right": ("Y", "Z"),
+}
+
+
+def _show_depth(step) -> bool:
+    if step.kind == "holes":
+        return not step.through
+    return step.kind != "pocket" or step.reach == "depth"
+
+
 SHOW_WHEN = {
-    "depth": lambda step: step.kind != "holes" or not step.through,
+    "depth": _show_depth,
     "spacing_x": lambda step: step.columns > 1,
     "spacing_y": lambda step: step.rows > 1,
 }
@@ -102,10 +137,38 @@ class CountBox(_Careful, QSpinBox):
         self._behave()
 
 
+class ChoiceBox(QComboBox):
+    def __init__(self, names):
+        super().__init__()
+        for name in names:
+            self.addItem(CHOICES[name], name)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event):
+        event.ignore()  # scrolling past it must not change the part
+
+
+def used_text(step) -> tuple[str, str]:
+    """What the step was told to use, and the button that changes it."""
+    if step.kind in ("round", "chamfer"):
+        return f"Edges: {len(step.edges)}", "Use the picked edges"
+    if step.kind == "hollow":
+        names = ", ".join(face.label.lower() for face in step.faces)
+        return f"Open side: {names}", "Open the picked faces"
+    if step.kind == "holes" and step.on is None:
+        return "Drilled from: the top of the part", "Move to the picked face"
+    if hasattr(step, "on"):
+        where = f"the {step.on.label.lower()} face" if step.on else "the ground"
+        word = "Drilled from" if step.kind == "holes" else "Drawn on"
+        return f"{word}: {where}", "Move to the picked face"
+    return "", ""
+
+
 class StepPanel(QWidget):
     chosen = Signal(object)  # step id, or None
     edited = Signal(int, str, object)  # step id, setting name, new value
     delete_asked = Signal(int)
+    repick_asked = Signal(int)  # use what's picked in the 3D view for this step
 
     def __init__(self):
         super().__init__()
@@ -121,6 +184,10 @@ class StepPanel(QWidget):
         self.problem = QLabel()
         self.problem.setWordWrap(True)
         self.problem.setStyleSheet("color: #c0392b")
+        self.used = QLabel()
+        self.used.setWordWrap(True)
+        self.repick_button = QPushButton()
+        self.repick_button.clicked.connect(lambda: self.repick_asked.emit(self._step.id))
         self.delete_button = QPushButton("Delete this step")
         self.delete_button.clicked.connect(lambda: self.delete_asked.emit(self._step.id))
 
@@ -128,6 +195,8 @@ class StepPanel(QWidget):
         layout.addWidget(self.list, 1)
         layout.addWidget(self.problem)
         layout.addWidget(self.title)
+        layout.addWidget(self.used)
+        layout.addWidget(self.repick_button)
         layout.addLayout(self.form)
         layout.addWidget(self.delete_button)
         layout.addStretch(1)
@@ -163,14 +232,25 @@ class StepPanel(QWidget):
         if new_form:
             self._make_form(step)
         self.delete_button.setVisible(step is not None)
+        used, button = used_text(step) if step else ("", "")
+        self.used.setText(used)
+        self.used.setVisible(bool(used))
+        self.repick_button.setText(button)
+        self.repick_button.setVisible(bool(button))
         if step is None:
             self.title.setText("Click a step to change its sizes." if any_steps else START_HINT)
             return
         self.title.setText(step.title)
+        on = getattr(step, "on", None)
+        across, up = AXES.get(on.label if on else "", ("across", "up"))
+        for name, label in FORMS[step.kind]:
+            self.form.labelForField(self.boxes[name]).setText(label.format(u=across, v=up))
         for name, box in self.boxes.items():
             box.blockSignals(True)
             if isinstance(box, QCheckBox):
                 box.setChecked(getattr(step, name))
+            elif isinstance(box, ChoiceBox):
+                box.setCurrentIndex(box.findData(getattr(step, name)))
             else:
                 box.setValue(getattr(step, name))
             box.blockSignals(False)
@@ -186,9 +266,16 @@ class StepPanel(QWidget):
             if name == "through":
                 box = QCheckBox()
                 box.toggled.connect(lambda value, n=name: self._on_edit(n, value))
+            elif name == "reach":
+                box = ChoiceBox(step.choices[name])
+                box.currentIndexChanged.connect(
+                    lambda _, n=name, b=box: self._on_edit(n, b.currentData())
+                )
             else:
                 kind = CountBox if name in ("columns", "rows") else SizeBox
                 box = kind(*step.limits[name])
+                if name == "turn":
+                    box.setSuffix("°")
                 box.valueChanged.connect(lambda value, n=name: self._on_edit(n, value))
             self.boxes[name] = box
             self.form.addRow(label, box)

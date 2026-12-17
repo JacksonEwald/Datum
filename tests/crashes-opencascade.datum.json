@@ -1,0 +1,200 @@
+{
+  "format": "datum",
+  "version": 2,
+  "units": "mm",
+  "steps": [
+    {
+      "kind": "rectangle",
+      "id": 1,
+      "width": 40.0,
+      "depth": 30.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null
+    },
+    {
+      "kind": "pull",
+      "id": 2,
+      "sketch": 1,
+      "height": 10.0
+    },
+    {
+      "kind": "rectangle",
+      "id": 3,
+      "width": 12.0,
+      "depth": 9.0,
+      "x": 3.0,
+      "y": 5.0,
+      "on": {
+        "names": [
+          "2.side-left"
+        ],
+        "label": "Left"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 4,
+      "sketch": 3,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "round",
+      "id": 5,
+      "edges": [
+        {
+          "a": [
+            "4.side-left"
+          ],
+          "b": [
+            "4.side-low"
+          ]
+        }
+      ],
+      "radius": 3.0
+    },
+    {
+      "kind": "rectangle",
+      "id": 6,
+      "width": 12.0,
+      "depth": 5.0,
+      "x": -7.0,
+      "y": 7.0,
+      "on": {
+        "names": [
+          "2.side-high"
+        ],
+        "label": "Back"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 7,
+      "sketch": 6,
+      "reach": "all",
+      "depth": 5.0
+    },
+    {
+      "kind": "holes",
+      "id": 8,
+      "diameter": 3.4,
+      "through": false,
+      "depth": 3.0,
+      "columns": 2,
+      "rows": 1,
+      "spacing_x": 8.0,
+      "spacing_y": 25.0,
+      "x": -16.0,
+      "y": 7.0,
+      "on": {
+        "names": [
+          "7.side-left"
+        ],
+        "label": "Right"
+      }
+    },
+    {
+      "kind": "slot",
+      "id": 9,
+      "length": 14.0,
+      "width": 4.0,
+      "turn": 0.0,
+      "x": -2.17,
+      "y": 1.45,
+      "on": {
+        "names": [
+          "4.side-high",
+          "7.side-high"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pull",
+      "id": 10,
+      "sketch": 9,
+      "height": 8.0
+    },
+    {
+      "kind": "round",
+      "id": 11,
+      "edges": [
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "4.side-high",
+            "7.side-high"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "4.side-low"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "5.round(4.side-left|4.side-low)"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "4.side-right"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "4.side-left"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "2.side-low"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "2.start"
+          ]
+        },
+        {
+          "a": [
+            "2.end"
+          ],
+          "b": [
+            "2.side-left"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.side-left"
+          ]
+        }
+      ],
+      "radius": 0.5
+    }
+  ]
+}

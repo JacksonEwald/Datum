@@ -1,0 +1,251 @@
+{
+  "format": "datum",
+  "version": 2,
+  "units": "mm",
+  "steps": [
+    {
+      "kind": "rectangle",
+      "id": 1,
+      "width": 94.0,
+      "depth": 64.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null
+    },
+    {
+      "kind": "pull",
+      "id": 2,
+      "sketch": 1,
+      "height": 2.0
+    },
+    {
+      "kind": "round",
+      "id": 3,
+      "edges": [
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "2.side-low"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.side-left"
+          ]
+        },
+        {
+          "a": [
+            "2.side-low"
+          ],
+          "b": [
+            "2.side-right"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.side-right"
+          ]
+        }
+      ],
+      "radius": 4.0
+    },
+    {
+      "kind": "rectangle",
+      "id": 4,
+      "width": 89.6,
+      "depth": 59.6,
+      "x": 0.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      }
+    },
+    {
+      "kind": "pull",
+      "id": 5,
+      "sketch": 4,
+      "height": 3.0
+    },
+    {
+      "kind": "round",
+      "id": 6,
+      "edges": [
+        {
+          "a": [
+            "5.side-left"
+          ],
+          "b": [
+            "5.side-low"
+          ]
+        },
+        {
+          "a": [
+            "5.side-high"
+          ],
+          "b": [
+            "5.side-left"
+          ]
+        },
+        {
+          "a": [
+            "5.side-low"
+          ],
+          "b": [
+            "5.side-right"
+          ]
+        },
+        {
+          "a": [
+            "5.side-high"
+          ],
+          "b": [
+            "5.side-right"
+          ]
+        }
+      ],
+      "radius": 2.5
+    },
+    {
+      "kind": "rectangle",
+      "id": 7,
+      "width": 86.0,
+      "depth": 56.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "5.end"
+        ],
+        "label": "Top"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 8,
+      "sketch": 7,
+      "reach": "depth",
+      "depth": 3.0
+    },
+    {
+      "kind": "slot",
+      "id": 9,
+      "length": 32.0,
+      "width": 3.0,
+      "turn": 90.0,
+      "x": -24.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.start"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 10,
+      "sketch": 9,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "id": 11,
+      "length": 32.0,
+      "width": 3.0,
+      "turn": 90.0,
+      "x": -12.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.start"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 12,
+      "sketch": 11,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "id": 13,
+      "length": 32.0,
+      "width": 3.0,
+      "turn": 90.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.start"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 14,
+      "sketch": 13,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "id": 15,
+      "length": 32.0,
+      "width": 3.0,
+      "turn": 90.0,
+      "x": 12.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.start"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 16,
+      "sketch": 15,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "id": 17,
+      "length": 32.0,
+      "width": 3.0,
+      "turn": 90.0,
+      "x": 24.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "2.start"
+        ],
+        "label": "Bottom"
+      }
+    },
+    {
+      "kind": "pocket",
+      "id": 18,
+      "sketch": 17,
+      "reach": "all",
+      "depth": 2.0
+    }
+  ]
+}

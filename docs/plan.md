@@ -66,7 +66,7 @@ What I checked on 2026-12-16 (before I started building):
 1. **The design is a list of steps.** "Sketch a rectangle 60 × 40, pull it 5 mm, cut a 3.4 mm hole here." The solid is rebuilt from the list. Undo, saving, and changing an early size all come from this, so it has to be there from the first day. OpenCascade doesn't do this part. I build it myself.
 2. **A step keeps its settings, never just its result.** A group of M3 holes is saved as "M3, normal fit, 4 holes, 30 × 40 mm apart". Change that to 35 × 45 and all four holes move.
 3. **Each step knows which steps it depends on**, so changing one only rebuilds what comes after it.
-4. **Slow maths should run in the background**, so the window doesn't freeze. Not done yet: stage 1 parts rebuild quickly, and big hole patterns only show a busy cursor (100 holes take about a second on my slow lab computer). Rounded edges and shells need this, so it comes with them in 1B.
+4. **The maths runs in the background, in its own process**, so the window doesn't freeze, and a crash inside OpenCascade can't close Datum.
 5. **Triangles are only for showing and for STL.** The exact shape is always the real one.
 6. **Everything is in millimetres inside.** Inches are only a way to type and show sizes.
 7. **Rules stay separate from the window.** The step list and the geometry never touch Qt, so they can be tested without a screen. This is also what keeps stage 1 from being thrown away later.
@@ -92,18 +92,18 @@ Each stage has a real test part, and it's done when I've made that part with it 
 
 The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it to 80 × 50 mm and it measured right in my slicer.
 
-**1B, the case tools: next**
+**1B, the case tools: built in 0.2.0, waiting for me to try it**
 
-- Sketch on any flat face of the part
+- Sketch on any flat face of the part, and drill holes from one
 - Pockets: cut a rectangle, circle or slot into the part, to a depth or all the way through
 - Rounded edges and chamfers
 - Hollow shells with a wall thickness I choose
 - Slow rebuilds run in the background
 - STEP export, for machine shops and other CAD programs
 
-Shown on: a first version of the electronics case.
+Shown on: a case for a Raspberry Pi 4, in [examples](../examples). Openings stay where they were drawn, measured from the ground, so thicker floors don't lift them. Named sizes in stage 2 will tie sizes like those together.
 
-**1C, drawing and repeating**
+**1C, drawing and repeating: next**
 
 - Draw with the mouse as well as typing: lines, arcs, polygons and slots
 - Snap to ends, centres and crossings
@@ -182,9 +182,10 @@ Printed holes usually come out a little small, and every printer is different. I
 
 | Risk | What I'll do |
 |---|---|
-| **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | Remember an edge by which step made it and where it sits, not by its number. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
+| **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | **Solved in 1B.** Each face is named by the step that made it and its job in that step, and an edge is where two named faces meet. The names are carried through every cut and round. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
 | **Rounded edges failing** on tricky shapes | Show which step failed and keep the last good part on screen |
-| **Slow rebuilds** on big parts | Save the result after each step and only redo what changed |
+| **Slow rebuilds** on big parts | Save the result after each step, only redo what changed, and work in the background |
+| **OpenCascade crashing** on awkward shapes, which it really does | The geometry runs in its own process. If it crashes, Datum stays open and names the step |
 | **The 3D view not working inside Qt** on some computers | Prove it first at the start of stage 1, on Linux and on Windows. **Done, it works on both.** |
 | **Trying to build everything** | One stage at a time, and no next stage until the test part is made |
 
@@ -216,4 +217,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Stage 1B: sketching on any face, pockets, rounded edges, hollow shells, background rebuilds, and STEP files.
+Try 0.2.0 on my own computer. Then stage 1C: drawing with the mouse, snapping, lines, arcs, polygons, and mirroring.

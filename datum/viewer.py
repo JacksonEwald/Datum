@@ -4,7 +4,7 @@ import ctypes
 import math
 import sys
 
-from OCP.AIS import AIS_InteractiveContext, AIS_Shape
+from OCP.AIS import AIS_InteractiveContext, AIS_SelectionScheme, AIS_Shape
 from OCP.Aspect import (
     Aspect_DisplayConnection,
     Aspect_GDM_Lines,
@@ -13,6 +13,7 @@ from OCP.Aspect import (
     Aspect_TOTP_LEFT_LOWER,
 )
 from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder
 from OCP.BRepBndLib import BRepBndLib
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from OCP.Graphic3d import (
@@ -24,10 +25,13 @@ from OCP.Graphic3d import (
 from OCP.OpenGl import OpenGl_GraphicDriver
 from OCP.Prs3d import Prs3d_TypeOfHighlight
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
-from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from OCP.TopoDS import TopoDS_Compound
 from OCP.V3d import V3d_Viewer, V3d_ZBUFFER
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtWidgets import QWidget
+
+from datum.naming import sub_shapes
 
 # Direction from the part towards the camera, and which way is up on screen.
 VIEWS = {
@@ -38,6 +42,7 @@ VIEWS = {
 }
 
 DEGREES_PER_PIXEL = 0.4
+EDGE_REACH = 5  # how many pixels away from an edge still counts as on it
 CLICK_SLACK = 4  # mouse can wobble this many pixels and still count as a click
 
 
@@ -62,9 +67,12 @@ def native_window(display: Aspect_DisplayConnection, win_id: int):
 
 
 class Viewer(QWidget):
-    """Left drag spins, right or middle drag slides, wheel zooms, click picks a face."""
+    """Left drag spins, right or middle drag slides, wheel zooms, click picks a face or edge.
 
-    face_picked = Signal(object)  # the picked OpenCascade face, or None
+    Shift or Ctrl and click picks more than one.
+    """
+
+    picked = Signal(list)  # the picked OpenCascade faces and edges
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -140,8 +148,13 @@ class Viewer(QWidget):
             # Faces must be made pickable right here: turning them on later finds nothing.
             faces = AIS_Shape.SelectionMode_s(TopAbs_FACE)
             self.context.Display(shape, 1, faces, False)  # 1 = solid, not wireframe
+            edges = AIS_Shape.SelectionMode_s(TopAbs_EDGE)
+            self.context.Activate(shape, edges)
+            self.context.SetSelectionSensitivity(shape, edges, EDGE_REACH)
+            style = shape.Attributes()
+            style.FaceBoundaryAspect().SetWidth(1.5)
             self._shape = shape
-        self.face_picked.emit(None)
+        self.picked.emit([])
         if first:
             self._fit()
         else:
@@ -154,14 +167,19 @@ class Viewer(QWidget):
         for outline in self._outlines:
             self.context.Remove(outline, False)
         self._outlines = []
-        for flat in flats:
-            for wire in flat.wires():
-                outline = AIS_Shape(wire.wrapped)
-                outline.SetColor(color("#ff9f43"))
-                outline.SetWidth(3)
-                outline.SetZLayer(Graphic3d_ZLayerId_Top)
-                self.context.Display(outline, 0, -1, False)  # -1 = can't be picked
-                self._outlines.append(outline)
+        lines = [edge.wrapped for flat in flats for edge in flat.edges()]
+        if lines:
+            # One object for all of them: hundreds of separate ones are slow to draw.
+            together, builder = TopoDS_Compound(), BRep_Builder()
+            builder.MakeCompound(together)
+            for line in lines:
+                builder.Add(together, line)
+            outline = AIS_Shape(together)
+            outline.SetColor(color("#ff9f43"))
+            outline.SetWidth(3)
+            outline.SetZLayer(Graphic3d_ZLayerId_Top)
+            self.context.Display(outline, 0, -1, False)  # -1 = can't be picked
+            self._outlines.append(outline)
         if first and self._outlines:
             self._fit()
         else:
@@ -251,14 +269,48 @@ class Viewer(QWidget):
         ratio = self.devicePixelRatioF()
         return round(point.x() * ratio), round(point.y() * ratio)
 
-    def pick(self, point: QPointF) -> None:
+    def aim(self, point: QPointF) -> None:
+        """Light up what a click here would pick.
+
+        On a face seen at a steep angle, OpenCascade thinks the face is in front
+        of its own edge. An edge of the front face is what people mean, so it wins.
+        """
         self.context.MoveTo(*self._pixels(point), self.view, False)
-        self.context.SelectDetected()
-        self.view.Redraw()
-        self.context.InitSelected()
-        self.face_picked.emit(
-            self.context.SelectedShape() if self.context.MoreSelected() else None
+        found = []
+        self.context.InitDetected()
+        while self.context.MoreDetected():
+            owner = self.context.DetectedCurrentOwner()
+            found.append(owner.Shape() if hasattr(owner, "Shape") else None)
+            self.context.NextDetected()
+        if found and found[0] is not None and found[0].ShapeType() == TopAbs_FACE:
+            borders = sub_shapes(found[0], TopAbs_EDGE)
+            for place, shape in enumerate(found):
+                if shape is not None and any(shape.IsSame(edge) for edge in borders):
+                    for _ in range(place):
+                        self.context.HilightNextDetected(self.view, False)
+                    break
+        self.view.RedrawImmediate()
+
+    def pick(self, point: QPointF, more=False) -> None:
+        """Pick what's under the mouse. `more` adds to what's picked already."""
+        self.aim(point)
+        schemes = AIS_SelectionScheme
+        self.context.SelectDetected(
+            schemes.AIS_SelectionScheme_XOR if more else schemes.AIS_SelectionScheme_Replace
         )
+        self.view.Redraw()
+        found = []
+        self.context.InitSelected()
+        while self.context.MoreSelected():
+            found.append(self.context.SelectedShape())
+            self.context.NextSelected()
+        self.picked.emit(found)
+
+    def pixel_of(self, x, y, z) -> QPointF:
+        """Where a point of the part is on screen."""
+        across, down = self.view.Convert(x, y, z)
+        ratio = self.devicePixelRatioF()
+        return QPointF(across / ratio, down / ratio)
 
     # --- Qt events --------------------------------------------------------
 
@@ -298,7 +350,7 @@ class Viewer(QWidget):
     def mouseMoveEvent(self, event):
         position = event.position()
         if not event.buttons():
-            self.context.MoveTo(*self._pixels(position), self.view, True)
+            self.aim(position)
             return
         if self._pressed_at is None:
             return
@@ -317,7 +369,8 @@ class Viewer(QWidget):
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and not self._dragging:
-            self.pick(event.position())
+            extra = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
+            self.pick(event.position(), more=bool(event.modifiers() & extra))
         self._pressed_at = None
 
     def wheelEvent(self, event):

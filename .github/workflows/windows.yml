@@ -1,9 +1,10 @@
 name: Windows build
 
-# Runs when I push a version tag such as v0.1.0a1.
+# Runs when I push a version tag such as v0.2.0. A tag such as check-0.2.0 runs
+# all the same checks but publishes nothing.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "check-*"]
 
 permissions:
   contents: read
@@ -11,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,14 +33,14 @@ jobs:
         run: |
           pyinstaller --noconfirm --log-level WARN packaging/datum.spec
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          python -c "from datum import __version__ as v; assert 'v' + v == '${{ github.ref_name }}', v"
+          python -c "from datum import __version__ as v; assert '${{ github.ref_name }}' in ('v' + v, 'check-' + v), v"
           if ($LASTEXITCODE -ne 0) { throw "The tag and the program disagree about the version" }
 
       - name: Make the installer
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
-          $version = "${{ github.ref_name }}".TrimStart("v")
+          $version = "${{ github.ref_name }}" -replace "^(v|check-)", ""
           & $iscc /Q "/DVersion=$version" packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
@@ -72,7 +73,7 @@ jobs:
             New-Item -ItemType Directory -Force $out | Out-Null
             $p = Start-Process "test-$kind/Datum.exe" -ArgumentList "--selftest", $out -PassThru -RedirectStandardError "$out/errors.txt"
             $null = $p.Handle
-            $ok = $p.WaitForExit(180000)
+            $ok = $p.WaitForExit(600000)
             if (-not $ok) { $p.Kill(); "TIMED OUT" | Add-Content "$out/errors.txt" }
             elseif ($p.ExitCode -ne 0) { $ok = $false; "exit code $($p.ExitCode)" | Add-Content "$out/errors.txt" }
             if (-not $ok -and $kind -eq "mesa") { $failed = $true }
@@ -107,7 +108,7 @@ jobs:
           Check "brings the licences" ((Test-Path "$app\LICENSE.txt") -and (Test-Path "$app\THIRD-PARTY-LICENSES.txt"))
 
           Copy-Item mesa/x64/*.dll $app
-          Run "$app\Datum.exe" @("--selftest", "check-output/installed") 180
+          Run "$app\Datum.exe" @("--selftest", "check-output/installed") 600
           Check "the installed program works" $true
 
           "old" | Set-Content "$app\_internal\left-over.dll"
@@ -156,7 +157,7 @@ jobs:
 
       # Versions like 0.2.0b1 are marked as tests, and Check for updates skips them.
       - name: Publish the installer
-        if: needs.build.result == 'success'
+        if: needs.build.result == 'success' && startsWith(github.ref_name, 'v')
         run: |
           version="${GITHUB_REF_NAME#v}"
           base=$(sed -E 's/(a|b|rc)[0-9]+$//' <<< "$version")

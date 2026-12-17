@@ -86,6 +86,16 @@ def test_save_and_open_give_the_same_design(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == [path.name]
 
 
+def test_designs_from_the_first_version_still_open(tmp_path):
+    path = tmp_path / "old.datum.json"
+    path.write_text("""{"format": "datum", "version": 1, "units": "mm", "steps": [
+      {"kind": "rectangle", "id": 1, "width": 60.0, "depth": 40.0, "x": 0.0, "y": 0.0},
+      {"kind": "pull", "id": 2, "sketch": 1, "height": 5.0},
+      {"kind": "holes", "id": 3, "diameter": 3.4, "through": true, "depth": 3.0, "columns": 2,
+       "rows": 2, "spacing_x": 30.0, "spacing_y": 25.0, "x": 0.0, "y": 0.0}]}""")
+    assert Document.open(path).steps == plate().steps
+
+
 def broken(change):
     def make(data):
         change(data)
@@ -110,6 +120,13 @@ def broken(change):
     broken(lambda d: d["steps"][2].update(columns=1000000)),
     broken(lambda d: d["steps"][2].update(through=1)),
     broken(lambda d: d["steps"].append(7)),
+    broken(lambda d: d["steps"][2].pop("on")),
+    broken(lambda d: d["steps"][2].update(on="Top")),
+    broken(lambda d: d["steps"][2].update(on={"names": [], "label": "Top"})),
+    broken(lambda d: d["steps"][2].update(on={"names": ["<b>"], "label": "Top"})),
+    broken(lambda d: d["steps"].append({"kind": "round", "id": 9, "edges": [], "radius": 1})),
+    broken(lambda d: d["steps"].append({"kind": "round", "id": 9, "edges": [{"a": ["2.end"]}], "radius": 1})),
+    broken(lambda d: d["steps"].append({"kind": "pocket", "id": 9, "sketch": 1, "reach": "all", "depth": 1})),
 ])
 def test_damaged_files_are_refused_with_a_message(tmp_path, make):
     path = tmp_path / "x.datum.json"
