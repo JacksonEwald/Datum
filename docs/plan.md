@@ -92,7 +92,7 @@ Each stage has a real test part, and it's done when I've made that part with it 
 
 The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it to 80 × 50 mm and it measured right in my slicer.
 
-**1B, the case tools: built in 0.2.0, waiting for me to try it**
+**1B, the case tools: done in 0.2.0**
 
 - Sketch on any flat face of the part, and drill holes from one
 - Pockets: cut a rectangle, circle or slot into the part, to a depth or all the way through
@@ -217,4 +217,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Try 0.2.0 on my own computer. Then stage 1C: drawing with the mouse, snapping, lines, arcs, polygons, and mirroring.
+Stage 1C: drawing with the mouse, snapping, lines, arcs, polygons, and mirroring.
