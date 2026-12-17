@@ -13,7 +13,7 @@ from OCP.TopAbs import TopAbs_EDGE
 from PySide6.QtCore import QElapsedTimer, QEvent, QPoint, QPointF, Qt, QThread
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolBar
 
 from datum.build import GROUND, export_step
 from datum.geometry import face_placement
@@ -569,20 +569,29 @@ def run(app, window, folder) -> int:
             f"z {viewer.view.Camera().Direction().Z():.3f}",
         )
 
-        def middle_color():
+        hidden = [
+            action.text()
+            for bar in window.findChildren(QToolBar)
+            for action in bar.actions()
+            if action.text() and not bar.widgetForAction(action).isVisible()
+        ]
+        check("every button fits on the toolbars", not hidden, ", ".join(hidden))
+
+        def color_at(point):
             settle()
             image = window.screen().grabWindow(window.winId()).toImage()
-            spot = viewer.mapTo(window, centre.toPoint())
+            spot = viewer.mapTo(window, point.toPoint())
             ratio = image.width() / window.width()
             return image.pixelColor(round(spot.x() * ratio), round(spot.y() * ratio))
 
         viewer.set_view("Home")
         click(corner)
-        grey = middle_color()
+        top = viewer.pixel_of(0, 0, 20)  # the middle of the top face
+        grey = color_at(top)
         check("the box is visible", grey.lightness() > 85, grey.name())
 
-        click(centre)
-        orange = middle_color()
+        click(top)
+        orange = color_at(top)
         picture("2-face-picked")
         check("picked face turns orange", orange.red() > orange.blue() + 60, orange.name())
 
@@ -672,7 +681,7 @@ def run(app, window, folder) -> int:
         check("saves", window.save_to(plate) and not window.isWindowModified())
         check("exports an STL", window.export_to(stl) and stl.stat().st_size > 84)
         click(centre)
-        orange = middle_color()
+        orange = color_at(centre)
         check("faces still light up after exporting", orange.red() > orange.blue() + 60, label())
         window._use(Document(), None)
         check("opens the same design again", window.open_from(plate) and window.document.steps == steps)

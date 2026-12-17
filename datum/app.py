@@ -216,17 +216,16 @@ class MainWindow(QMainWindow):
 
         bar = self.addToolBar("Tools")
         bar.setMovable(False)
-        for group in (DRAW, SHAPE):
+        for group in (DRAW, ["undo", "redo"], ["export"]):
             bar.addActions([a[name] for name in group])
             bar.addSeparator()
         for name in DRAW:
             a[name].setCheckable(True)
         self.addToolBarBreak()
-        second = self.addToolBar("View")
+        second = self.addToolBar("Shape")
         second.setMovable(False)
-        for group in (["undo", "redo"], ["export"]):
-            second.addActions([a[name] for name in group])
-            second.addSeparator()
+        second.addActions([a[name] for name in SHAPE])
+        second.addSeparator()
         second.addActions(views)
 
     # --- keeping the screen up to date ------------------------------------
