@@ -1,0 +1,224 @@
+{
+  "format": "datum",
+  "version": 4,
+  "units": "mm",
+  "steps": [
+    {
+      "kind": "line",
+      "name": "",
+      "off": false,
+      "id": 1,
+      "x": 0.0,
+      "y": -40.0,
+      "x2": 0.0,
+      "y2": 40.0,
+      "on": null
+    },
+    {
+      "kind": "outline",
+      "name": "",
+      "off": false,
+      "id": 2,
+      "corners": [
+        {
+          "number": 1,
+          "x": 0.0,
+          "y": -30.0,
+          "arc": 0.0
+        },
+        {
+          "number": 2,
+          "x": 35.0,
+          "y": -30.0,
+          "arc": 0.0
+        },
+        {
+          "number": 3,
+          "x": 35.0,
+          "y": 20.0,
+          "arc": 1.372
+        },
+        {
+          "number": 4,
+          "x": 25.0,
+          "y": 30.0,
+          "arc": 0.0
+        },
+        {
+          "number": 5,
+          "x": 0.0,
+          "y": 30.0,
+          "arc": 0.0
+        }
+      ],
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "id": 3,
+      "sketch": 2,
+      "height": 5.0
+    },
+    {
+      "kind": "mirror",
+      "name": "",
+      "off": false,
+      "id": 4,
+      "target": 3,
+      "what": "part",
+      "across": "x",
+      "at": 0.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "id": 5,
+      "length": 32.5,
+      "width": 22.5,
+      "turn": 0.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "3.end",
+          "4.mirror(3.end)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "",
+      "off": false,
+      "id": 6,
+      "sketch": 5,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "id": 7,
+      "length": 13.4,
+      "width": 3.4,
+      "turn": 0.0,
+      "x": -15.5,
+      "y": -15.5,
+      "on": {
+        "names": [
+          "3.end",
+          "4.mirror(3.end)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "",
+      "off": false,
+      "id": 8,
+      "sketch": 7,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "repeat",
+      "name": "",
+      "off": false,
+      "id": 9,
+      "target": 8,
+      "way": "rows",
+      "columns": 2,
+      "rows": 2,
+      "spacing_x": 31.0,
+      "spacing_y": 31.0,
+      "count": 4,
+      "x": 0.0,
+      "y": 0.0,
+      "angle": 360.0
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "id": 10,
+      "diameter": 4.5,
+      "x": 30.0,
+      "y": -25.0,
+      "on": {
+        "names": [
+          "3.end",
+          "4.mirror(3.end)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "",
+      "off": false,
+      "id": 11,
+      "sketch": 10,
+      "reach": "all",
+      "depth": 2.0
+    },
+    {
+      "kind": "mirror",
+      "name": "",
+      "off": false,
+      "id": 12,
+      "target": 11,
+      "what": "step",
+      "across": "x",
+      "at": 0.0
+    },
+    {
+      "kind": "polygon",
+      "name": "",
+      "off": false,
+      "id": 13,
+      "sides": 6,
+      "size": 7.2,
+      "turn": 0.0,
+      "x": 30.0,
+      "y": -25.0,
+      "on": {
+        "names": [
+          "3.end",
+          "4.mirror(3.end)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "",
+      "off": false,
+      "id": 14,
+      "sketch": 13,
+      "reach": "depth",
+      "depth": 3.0
+    },
+    {
+      "kind": "mirror",
+      "name": "",
+      "off": false,
+      "id": 15,
+      "target": 14,
+      "what": "step",
+      "across": "x",
+      "at": 0.0
+    }
+  ]
+}

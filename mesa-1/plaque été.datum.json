@@ -1,0 +1,43 @@
+{
+  "format": "datum",
+  "version": 4,
+  "units": "mm",
+  "steps": [
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "id": 1,
+      "width": 80.0,
+      "depth": 50.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "id": 2,
+      "sketch": 1,
+      "height": 5.0
+    },
+    {
+      "kind": "holes",
+      "name": "",
+      "off": false,
+      "id": 3,
+      "diameter": 3.4,
+      "through": true,
+      "depth": 3.0,
+      "columns": 2,
+      "rows": 2,
+      "spacing_x": 45.0,
+      "spacing_y": 35.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null
+    }
+  ]
+}

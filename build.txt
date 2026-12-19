@@ -1,0 +1,6 @@
+tag: v0.4.0
+commit: dd1f49e12423bd88f10dbd0933da279b46df0303
+build: success
+publish: success
+total 99996
+-rw-r--r-- 1 runner runner 102393622 Dec 19 06:30 Datum-0.4.0-setup.exe
