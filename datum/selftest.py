@@ -337,6 +337,8 @@ def _make_motor_plate(tools) -> None:
     start("circle")
     drag_on(top, (30, -25), (35, -25))
     type_in("diameter", "4.5")
+    type_in("x", "30")  # on a small screen the mouse snaps to something nearby
+    type_in("y", "-25")
     press("pocket")
     choose("reach", "all")
     press("mirror")
@@ -344,6 +346,8 @@ def _make_motor_plate(tools) -> None:
     start("polygon")
     drag_on(top, (30, -25), (35, -25))
     type_in("size", "7.2")
+    type_in("x", "30")  # on a small screen the mouse snaps to something nearby
+    type_in("y", "-25")
     type_in("turn", "0")
     press("pocket")
     type_in("depth", "3")
@@ -536,6 +540,9 @@ def _finish_case(tools) -> None:
     check("centre to centre", "Centre to centre:  58 mm" in answer(), answer())
     viewer.set_view("Home")
     picture("15-measured")
+    screen = window.screen().availableGeometry().height()
+    check("the window still fits on the screen", window.height() <= screen,
+          f"{window.height()} of {screen}")
     viewer.set_view("Front")
     click_at(38, -32, 24)
     check("wall thickness", "Thickness here:  2 mm" in answer(), answer())

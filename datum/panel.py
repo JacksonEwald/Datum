@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
+    QFrame,
     QHeaderView,
     QLabel,
     QLineEdit,
@@ -18,6 +19,8 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMenu,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QStyledItemDelegate,
     QTableWidget,
@@ -431,6 +434,32 @@ class StepList(QListWidget):
             QTimer.singleShot(0, lambda: self.moved.emit(step_id, place))
 
 
+class _Details(QScrollArea):
+    """As tall as what's inside if there's room. On a small screen it scrolls."""
+
+    def __init__(self, inside):
+        super().__init__()
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.setWidgetResizable(True)
+        self.setWidget(inside)
+        inside.installEventFilter(self)
+
+    def sizeHint(self):
+        return self.widget().sizeHint()
+
+    def minimumSizeHint(self):
+        small = self.widget().minimumSizeHint()
+        small.setHeight(min(small.height(), 120))
+        return small
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
+
+
 class StepPanel(QWidget):
     chosen = Signal(object)  # step id, or None
     moved = Signal(int, int)  # step id, its new place counting from 0
@@ -471,21 +500,23 @@ class StepPanel(QWidget):
         self.delete_button = QPushButton("Delete this step")
         self.delete_button.clicked.connect(lambda: self.delete_asked.emit(self._step.id))
 
+        inside = QWidget()
+        details = QVBoxLayout(inside)
+        details.setContentsMargins(0, 0, 0, 0)
         layout = QVBoxLayout(self)
         # A step's name is shown as typed, never read as formatting.
         for label in (self.title, self.problem, self.missing, self.used, self.measured):
             label.setTextFormat(Qt.TextFormat.PlainText)
         self.problem.setStyleSheet(f"color: {PROBLEM}")
         layout.addWidget(self.measured)
-        layout.addWidget(self.list, 4)
-        layout.addWidget(self.problem)
-        layout.addWidget(self.missing)
-        layout.addWidget(self.title)
-        layout.addWidget(self.used)
-        layout.addWidget(self.repick_button)
-        layout.addLayout(self.form)
-        layout.addWidget(self.delete_button)
-        layout.addStretch(1)
+        layout.addWidget(self.list, 1)
+        for label in (self.problem, self.missing, self.title, self.used):
+            details.addWidget(label)
+        details.addWidget(self.repick_button)
+        details.addLayout(self.form)
+        details.addWidget(self.delete_button)
+        details.addStretch(1)
+        layout.addWidget(_Details(inside))
 
     def show_reading(self, reading) -> None:
         """The answer from the Measure tool. None hides the box."""

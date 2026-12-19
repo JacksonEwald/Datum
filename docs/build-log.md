@@ -30,6 +30,7 @@ The test part is the Raspberry Pi case again, finished this time. A simulated mo
 
 - **Clicking a hole sometimes measured a corner.** Every circle has a hidden point where it starts. Datum took that for a real corner, so it now only counts points where edges meet.
 - **The measuring line hid behind walls.** Every check passed, and I only saw it in the screenshot. It's drawn on top of everything now.
+- **The window outgrew small screens.** A measurement and a step's sizes together made it taller than the screen, so the last boxes were cut off. I only saw that in a screenshot from the Windows check. The sizes scroll now, and there's a check for it.
 - **Two quick changes became one undo.** That's right for holding down an arrow on a size, but not for switching a step off and on. Every name and every switch is its own undo now.
 
 **What's missing**
