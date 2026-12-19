@@ -46,6 +46,7 @@ from datum.model import (
     Rectangle,
     Repeat,
     Round,
+    usable,
 )
 from datum.naming import Body, follow, sub_shapes
 
@@ -300,8 +301,8 @@ def _first_wall(body, sketch, place) -> float | None:
     """
     outline = flat_shape(sketch, place).edges()
     points = [edge @ (step / 4) for edge in outline for step in range(4)]
-    middle = _wall_at(body.shape, _middle_of(sketch, place), place.into)
-    around = [_wall_at(body.shape, (p.X, p.Y, p.Z), place.into) for p in points]
+    middle = wall_at(body.shape, _middle_of(sketch, place), place.into)
+    around = [wall_at(body.shape, (p.X, p.Y, p.Z), place.into) for p in points]
     around = [depth for depth in around if depth is not None]
     if middle is None:
         if not around:
@@ -317,7 +318,7 @@ def _middle_of(sketch, place) -> tuple:
     return place.point(sketch.x, sketch.y)
 
 
-def _wall_at(shape, point, into) -> float | None:
+def wall_at(shape, point, into) -> float | None:
     """How far it is through solid material from here. None if there isn't any."""
     just_inside = gp_Pnt(*(p + 1e-3 * i for p, i in zip(point, into)))
     if BRepClass3d_SolidClassifier(shape, just_inside, 1e-5).State() != TopAbs_IN:
@@ -592,6 +593,7 @@ class Builder:
 
     def build(self, steps, starting=lambda step: None) -> Result:
         """`starting` is told about each step just before it's worked out."""
+        steps = usable(steps)
         state, failed_id, problem = _State(), None, ""
         for count, step in enumerate(steps, start=1):
             key = tuple(steps[:count])

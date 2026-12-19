@@ -16,6 +16,7 @@ from OCP.Aspect import (
 from OCP.Bnd import Bnd_Box
 from OCP.BRep import BRep_Builder
 from OCP.BRepBndLib import BRepBndLib
+from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as ShapeMap
 from OCP.Geom import Geom_CartesianPoint
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf
 from OCP.Graphic3d import (
@@ -24,17 +25,18 @@ from OCP.Graphic3d import (
     Graphic3d_NameOfMaterial,
     Graphic3d_TypeOfLimit,
     Graphic3d_ZLayerId_Top,
+    Graphic3d_ZLayerId_Topmost,
 )
 from OCP.OpenGl import OpenGl_GraphicDriver
 from OCP.Prs3d import Prs3d_TypeOfHighlight
 from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopoDS import TopoDS_Compound
 from OCP.V3d import V3d_Viewer, V3d_ZBUFFER
 from PySide6.QtCore import QPointF, Qt, QTimer, Signal
 from PySide6.QtWidgets import QWidget
 
-from datum.naming import sub_shapes
+from datum.naming import corners, sub_shapes
 
 # Direction from the part towards the camera, and which way is up on screen.
 VIEWS = {
@@ -46,6 +48,7 @@ VIEWS = {
 
 DEGREES_PER_PIXEL = 0.4
 EDGE_REACH = 5  # how many pixels away from an edge still counts as on it
+CORNER_REACH = 8
 CLICK_SLACK = 4  # mouse can wobble this many pixels and still count as a click
 
 
@@ -75,7 +78,8 @@ class Viewer(QWidget):
     Shift or Ctrl and click picks more than one.
     """
 
-    picked = Signal(list)  # the picked OpenCascade faces and edges
+    picked = Signal(list)  # the picked OpenCascade faces and edges, and corners while measuring
+    measure_done = Signal()  # Esc was pressed while measuring
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -94,6 +98,10 @@ class Viewer(QWidget):
         self._preview = []
         self._before = None  # the camera before drawing started
         self.drawing = None  # a Sketcher, while something is being drawn
+        self.measuring = False  # clicks pick corners too, and at most two things
+        self.spot = None  # the point of the part that was clicked last
+        self._chosen = 0
+        self._corners = ShapeMap()  # only filled in while measuring
         self._last = QPointF()
         self._pressed_at = None
         self._dragging = False
@@ -159,15 +167,46 @@ class Viewer(QWidget):
             edges = AIS_Shape.SelectionMode_s(TopAbs_EDGE)
             self.context.Activate(shape, edges)
             self.context.SetSelectionSensitivity(shape, edges, EDGE_REACH)
+            if self.measuring:
+                self._corners_too(shape)
             style = shape.Attributes()
             style.FaceBoundaryAspect().SetWidth(1.5)
             self._shape = shape
+        self._chosen = 0
         self.picked.emit([])
         if first:
             self._fit()
         else:
             self.view.ZFitAll()
             self.view.Redraw()
+
+    def _corners_too(self, shape) -> None:
+        mode = AIS_Shape.SelectionMode_s(TopAbs_VERTEX)
+        self.context.Activate(shape, mode)
+        self.context.SetSelectionSensitivity(shape, mode, CORNER_REACH)
+        self._corners.Clear()
+        for corner in corners(shape.Shape()):
+            self._corners.Add(corner)
+
+    def measure(self, on, keep=False) -> None:
+        """Start or stop measuring. `keep` leaves what's picked for the next tool."""
+        self.measuring = on
+        if self._shape is not None:
+            if on:
+                self._corners_too(self._shape)
+            else:
+                self.context.Deactivate(self._shape, AIS_Shape.SelectionMode_s(TopAbs_VERTEX))
+        self.show_preview([], [])
+        if not keep:
+            self.clear_picked()
+        if on:
+            self.setFocus()
+
+    def clear_picked(self) -> None:
+        self.context.ClearSelected(False)
+        self._chosen = 0
+        self.picked.emit([])
+        self.view.Redraw()
 
     def show_outlines(self, flats, guides=()) -> None:
         """Draw flat shapes as orange outlines on top of everything, and guides in blue."""
@@ -186,8 +225,8 @@ class Viewer(QWidget):
             for thing in shown:
                 self.context.Remove(thing, False)
 
-    def _show_lines(self, edges, hex_code, width) -> list:
-        """Lines on top of everything that can't be picked."""
+    def _show_lines(self, edges, hex_code, width, through=False) -> list:
+        """Lines that can't be picked. `through` shows them even behind a wall."""
         if not edges:
             return []
         # One object for all of them: hundreds of separate ones are slow to draw.
@@ -198,19 +237,19 @@ class Viewer(QWidget):
         shown = AIS_Shape(together)
         shown.SetColor(color(hex_code))
         shown.SetWidth(width)
-        shown.SetZLayer(Graphic3d_ZLayerId_Top)
+        shown.SetZLayer(Graphic3d_ZLayerId_Topmost if through else Graphic3d_ZLayerId_Top)
         self.context.Display(shown, 0, -1, False)  # -1 = can't be picked
         return [shown]
 
-    def show_preview(self, edges, marks) -> None:
-        """What's being drawn right now, and a cross where the mouse has snapped to."""
+    def show_preview(self, edges, marks, through=False) -> None:
+        """What's being drawn or measured right now, and a cross on each point that matters."""
         self._clear(self._preview)
-        self._preview = self._show_lines(edges, "#ffd166", 2)
+        self._preview = self._show_lines(edges, "#ffd166", 2, through)
         for mark in marks:
             point = AIS_Point(Geom_CartesianPoint(*mark))
             point.SetMarker(Aspect_TypeOfMarker.Aspect_TOM_PLUS)
             point.SetColor(color("#ffffff"))
-            point.SetZLayer(Graphic3d_ZLayerId_Top)
+            point.SetZLayer(Graphic3d_ZLayerId_Topmost if through else Graphic3d_ZLayerId_Top)
             self.context.Display(point, 0, -1, False)
             self._preview.append(point)
         self.view.Redraw()
@@ -325,6 +364,7 @@ class Viewer(QWidget):
 
         On a face seen at a steep angle, OpenCascade thinks the face is in front
         of its own edge. An edge of the front face is what people mean, so it wins.
+        While measuring, a corner of that face or edge wins over both.
         """
         self.context.MoveTo(*self._pixels(point), self.view, False)
         found = []
@@ -333,18 +373,40 @@ class Viewer(QWidget):
             owner = self.context.DetectedCurrentOwner()
             found.append(owner.Shape() if hasattr(owner, "Shape") else None)
             self.context.NextDetected()
-        if found and found[0] is not None and found[0].ShapeType() == TopAbs_FACE:
-            borders = sub_shapes(found[0], TopAbs_EDGE)
-            for place, shape in enumerate(found):
-                if shape is not None and any(shape.IsSame(edge) for edge in borders):
-                    for _ in range(place):
-                        self.context.HilightNextDetected(self.view, False)
-                    break
+        for _ in range(self._meant(found)):
+            self.context.HilightNextDetected(self.view, False)
         self.view.RedrawImmediate()
+
+    def _meant(self, found) -> int:
+        """Which of the things under the mouse is meant: the front one, or a part of it."""
+        real = [
+            (place, shape) for place, shape in enumerate(found)
+            if shape is not None
+            and (shape.ShapeType() != TopAbs_VERTEX or self._corners.Contains(shape))
+        ]
+        if not real:
+            return 0
+        first, front = real[0]
+        for kind in (TopAbs_VERTEX, TopAbs_EDGE):
+            if front.ShapeType() == kind:
+                return first
+            borders = sub_shapes(front, kind)
+            for place, shape in real:
+                if any(shape.IsSame(part) for part in borders):
+                    return place
+        return first
 
     def pick(self, point: QPointF, more=False) -> None:
         """Pick what's under the mouse. `more` adds to what's picked already."""
         self.aim(point)
+        if self.measuring and not self.context.HasDetected():
+            self.clear_picked()  # clicking beside the part starts a new measurement
+            return
+        seen = self.context.MainSelector()
+        self.spot = None
+        if seen.NbPicked():
+            spot = seen.PickedPoint(1)
+            self.spot = spot.X(), spot.Y(), spot.Z()
         schemes = AIS_SelectionScheme
         self.context.SelectDetected(
             schemes.AIS_SelectionScheme_XOR if more else schemes.AIS_SelectionScheme_Replace
@@ -355,6 +417,7 @@ class Viewer(QWidget):
         while self.context.MoreSelected():
             found.append(self.context.SelectedShape())
             self.context.NextSelected()
+        self._chosen = len(found)
         self.picked.emit(found)
 
     def point_on(self, point: QPointF, place) -> tuple[float, float] | None:
@@ -409,8 +472,12 @@ class Viewer(QWidget):
             self._fit()
 
     def keyPressEvent(self, event):
-        if self.drawing is None or not self.drawing.key(event):
-            super().keyPressEvent(event)
+        if self.drawing is not None and self.drawing.key(event):
+            return
+        if self.measuring and self.drawing is None and event.key() == Qt.Key.Key_Escape:
+            self.measure_done.emit()
+            return
+        super().keyPressEvent(event)
 
     def mousePressEvent(self, event):
         if self.drawing is not None and event.button() == Qt.MouseButton.LeftButton:
@@ -454,7 +521,8 @@ class Viewer(QWidget):
             return  # this press belonged to a drawing that has just finished
         if event.button() == Qt.MouseButton.LeftButton and not self._dragging:
             extra = Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier
-            self.pick(event.position(), more=bool(event.modifiers() & extra))
+            more = self._chosen == 1 if self.measuring else bool(event.modifiers() & extra)
+            self.pick(event.position(), more)
         self._pressed_at = None
 
     def wheelEvent(self, event):

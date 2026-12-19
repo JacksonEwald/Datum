@@ -10,14 +10,15 @@ import math
 import os
 import re
 import time
-from dataclasses import asdict, dataclass, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from typing import ClassVar
 
 # 2 added faces, edges, pockets, rounding and hollow parts.
-# 3 added outlines, polygons, guides, repeats and mirrors. Older files still open.
-FORMAT_VERSION = 3
+# 3 added outlines, polygons, guides, repeats and mirrors.
+# 4 added names and switching off. Older files still open.
+FORMAT_VERSION = 4
 # Settings that older versions didn't have. Their steps get the normal value.
-ADDED_IN = {"on": 2, "guide": 3}
+ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4}
 
 BIGGEST = 2000.0
 SIZE = (0.01, BIGGEST)
@@ -25,6 +26,7 @@ PLACE = (-BIGGEST, BIGGEST)
 COUNT = (1, 20)
 TURN = (-180.0, 180.0)
 MOST_COPIES = 400
+LONGEST_NAME = 60
 
 
 class DesignError(Exception):
@@ -36,6 +38,24 @@ _STEP_IN_NAME = re.compile(r"(\d+)\.")
 _NAME = re.compile(r"[0-9a-z.()|+-]{3,4000}")
 
 
+def _steps_in(name) -> set[int]:
+    return {int(n) for n in _STEP_IN_NAME.findall(name)}
+
+
+def _order_in(name) -> list[tuple[int, int]]:
+    """Which steps had to come before which: "6.in(2.end)" says 2 came before 6."""
+    found, around, last = [], [], None
+    for number, bracket in re.findall(r"(\d+)\.|([()])", name):
+        if number:
+            last = int(number)
+            found += [(last, outer) for outer in around]
+        elif bracket == "(":
+            around.append(last)
+        elif around:
+            around.pop()
+    return found
+
+
 @dataclass(frozen=True)
 class FaceRef:
     """A face of the part, remembered by which step made it (see naming.py)."""
@@ -44,7 +64,7 @@ class FaceRef:
     label: str = ""  # only for showing: "Top", "Front"...
 
     def made_by(self) -> set[int]:
-        return {int(n) for name in self.names for n in _STEP_IN_NAME.findall(name)}
+        return {step_id for name in self.names for step_id in _steps_in(name)}
 
 
 @dataclass(frozen=True)
@@ -58,13 +78,32 @@ class EdgeRef:
         return FaceRef(self.a).made_by() | FaceRef(self.b).made_by()
 
 
+@dataclass(frozen=True)
 class _Step:
+    name: str = field(default="", kw_only=True)  # what I called it, or nothing
+    off: bool = field(default=False, kw_only=True)
+
+    @property
+    def called(self) -> str:
+        return self.name or self.title
+
     def check(self) -> None:
         """Rules about several settings together."""
 
     def refs(self) -> tuple:
         """The faces and edges this step was told to use."""
         return ()
+
+    def works_on(self) -> int | None:
+        """The earlier step this one was made from."""
+        return getattr(self, "sketch", getattr(self, "target", None))
+
+    def faces_needed(self) -> list[tuple[str, ...]]:
+        """Every face it has to find. Each can go by any one of its names."""
+        found = []
+        for ref in self.refs():
+            found += [ref.names] if isinstance(ref, FaceRef) else [ref.a, ref.b]
+        return found
 
 
 class _OnFace(_Step):
@@ -471,6 +510,21 @@ class Mirror(_Step):
         return f"{'whole part' if self.what == 'part' else 'one step'}, {sides}"
 
 
+def _step_numbers(numbers) -> str:
+    """[4, 5, 6, 9] becomes "Steps 4 to 6 and 9"."""
+    runs = []
+    for number in numbers:
+        if runs and number == runs[-1][1] + 1:
+            runs[-1][1] = number
+        else:
+            runs.append([number, number])
+    parts = []
+    for first, last in runs:
+        parts += [f"{first} to {last}"] if last > first + 1 else map(str, range(first, last + 1))
+    text = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+    return f"Step{'s' if len(numbers) > 1 else ''} {text}"
+
+
 def _count(things, word) -> str:
     return f"{len(things)} {word}{'' if len(things) == 1 else 's'}"
 
@@ -489,6 +543,62 @@ STEP_TYPES = {
 }
 
 
+def tidy_name(text) -> str:
+    """One line of ordinary text, not too long."""
+    text = "".join(letter if letter.isprintable() else " " for letter in text)
+    return " ".join(text.split())[:LONGEST_NAME].strip()
+
+
+def left_out(steps) -> dict[int, frozenset[int]]:
+    """Steps that can't be used right now, and why.
+
+    The reason is the switched-off or deleted steps behind it. A step that's
+    switched off itself has no reason.
+    """
+    known, out = {step.id for step in steps}, {}
+    for step in steps:
+        if step.off:
+            out[step.id] = frozenset()
+            continue
+        needs = [[_steps_in(name) for name in names] for names in step.faces_needed()]
+        if step.works_on() is not None and not (isinstance(step, Mirror) and step.what == "part"):
+            needs.append([{step.works_on()}])
+        behind = set()
+        for ways in needs:
+            missing = [[n for n in way if n not in known or n in out] for way in ways]
+            if all(missing):
+                for step_id in min(missing, key=len):
+                    behind |= out.get(step_id) or {step_id}
+        if behind:
+            out[step.id] = frozenset(behind)
+    return out
+
+
+def usable(steps) -> tuple:
+    """The steps that make the part. Names don't change it, so they're left off."""
+    out = left_out(steps)
+    return tuple(replace(s, name="") if s.name else s for s in steps if s.id not in out)
+
+
+def _out_of_order(steps):
+    """Two steps the wrong way round, and the one that minds. None if it's all fine."""
+    place = {step.id: number for number, step in enumerate(steps)}
+    for step in steps:
+        before = step.works_on()
+        if before is not None and place.get(before, -1) > place[step.id]:
+            return before, step.id, step.id
+        for names in step.faces_needed():
+            wrong = []
+            for name in names:
+                if not _steps_in(name) <= place.keys():
+                    continue  # made by a deleted step, so this name can't be found anyway
+                pairs = [(n, step.id) for n in sorted(_steps_in(name))] + _order_in(name)
+                wrong.append(next((p for p in pairs if place[p[0]] > place[p[1]]), None))
+            if wrong and all(wrong):
+                return *wrong[0], step.id
+    return None
+
+
 def _check(step) -> None:
     for name, (low, high) in step.limits.items():
         value = getattr(step, name)
@@ -497,6 +607,8 @@ def _check(step) -> None:
     for name, allowed in getattr(step, "choices", {}).items():
         if getattr(step, name) not in allowed:
             raise DesignError(f"{step.title}: {name} has to be one of {', '.join(allowed)}")
+    if step.name != tidy_name(step.name):
+        raise DesignError(f"A step's name can be up to {LONGEST_NAME} ordinary letters.")
     for name in ("edges", "faces"):
         if hasattr(step, name) and not getattr(step, name):
             raise DesignError(f"{step.title} needs at least one of the part's {name}.")
@@ -524,8 +636,53 @@ class Document:
         return [
             s
             for s in self.steps
-            if isinstance(s, SKETCHES) and s.id not in used and not s.guide
+            if isinstance(s, SKETCHES) and s.id not in used and not s.guide and not s.off
         ]
+
+    def describe(self, step_id) -> str:
+        """What to call a step in a message, even one that was deleted."""
+        for number, step in enumerate(self.steps, start=1):
+            if step.id == step_id:
+                return f"{step.called} (step {number})"
+        for steps in (*reversed(self._undo), *self._redo):
+            for step in steps:
+                if step.id == step_id:
+                    return step.called
+        return "a step"
+
+    def left_out_for_good(self) -> bool:
+        """Is something waiting for a step that was deleted?"""
+        known = {s.id for s in self.steps}
+        return any(not behind <= known for behind in left_out(self.steps).values())
+
+    def explain_left_out(self) -> list[str]:
+        """One message for each switched-off or deleted step that others need."""
+        numbers = {step.id: number for number, step in enumerate(self.steps, start=1)}
+        groups = {}
+        for step_id, behind in left_out(self.steps).items():
+            if behind:
+                groups.setdefault(behind, []).append(numbers[step_id])
+        messages = []
+        for behind, waiting in groups.items():
+            many = len(waiting) > 1
+            who, need = _step_numbers(waiting), "need" if many else "needs"
+            gone = sorted(behind - numbers.keys())
+            if gone:
+                names = " and ".join(self.describe(step_id) for step_id in gone)
+                messages.append(
+                    f"{who} {need} {names}, which {'were' if len(gone) > 1 else 'was'} deleted. "
+                    f"Click step {waiting[0]} and pick something new for it, or delete it."
+                )
+            else:
+                names = " and ".join(
+                    self.describe(step_id) for step_id in sorted(behind, key=numbers.get)
+                )
+                are, it = ("are", "them") if len(behind) > 1 else ("is", "it")
+                messages.append(
+                    f"{names} {are} switched off. {who} {need} {it}, so "
+                    f"{'they are' if many else 'it is'} left out too."
+                )
+        return messages
 
     @property
     def changed(self) -> bool:
@@ -564,21 +721,44 @@ class Document:
     def change(self, step_id, **settings) -> None:
         new = replace(self.step(step_id), **settings)
         _check(new)
+        # A new name or a tick is always its own undo.
+        sizes = not any(type(value) in (str, bool) for value in settings.values())
         self._set(
             (new if s.id == step_id else s for s in self.steps),
-            merge_key=(step_id, *sorted(settings)),
+            merge_key=(step_id, *sorted(settings)) if sizes else None,
         )
 
     def delete(self, step_id) -> list:
         """Delete a step and anything that can't exist without it."""
         lost, gone = {step_id}, []
         for s in self.steps:
-            needs = getattr(s, "sketch", getattr(s, "target", None))
-            if s.id in lost or needs in lost:
+            if s.id in lost or s.works_on() in lost:
                 lost.add(s.id)
                 gone.append(s)
         self._set(s for s in self.steps if s not in gone)
         return gone
+
+    def rename(self, step_id, text) -> None:
+        """No text brings back the normal name."""
+        self.change(step_id, name=tidy_name(text))
+
+    def move(self, step_id, place) -> None:
+        """Put a step at this place in the list, counting from 0."""
+        moving = self.step(step_id)
+        steps = [s for s in self.steps if s.id != step_id]
+        steps.insert(max(0, place), moving)
+        wrong = _out_of_order(steps)
+        if wrong:
+            first, then, minds = wrong
+            name = self.describe(step_id)
+            if step_id == then == minds:
+                why = f"above {self.describe(first)}, because it needs it."
+            elif step_id == first and then == minds:
+                why = f"below {self.describe(then)}, because that step needs it."
+            else:
+                why = f"there, because {self.describe(minds)} uses a face that would be lost."
+            raise DesignError(f"{name} can't go {why}")
+        self._set(steps)
 
     @property
     def can_undo(self) -> bool:

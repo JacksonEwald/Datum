@@ -1,5 +1,6 @@
 """Datum's main window."""
 
+import math
 import os
 import sys
 import traceback
@@ -10,7 +11,7 @@ if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 from build123d import Edge
-from OCP.TopAbs import TopAbs_FACE
+from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
 from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence
 from PySide6.QtWidgets import (
@@ -35,6 +36,7 @@ from datum.build import (
 )
 from datum.draw import find_spots
 from datum.geometry import edge_info, face_info, face_middle, face_placement
+from datum.measure import Reading, measure_one, measure_two
 from datum.model import (
     CAN_COPY,
     EDGE_STEPS,
@@ -55,14 +57,17 @@ from datum.model import (
     Repeat,
     Round,
     Slot,
+    left_out,
+    usable,
 )
-from datum.panel import StepPanel
+from datum.panel import MEASURE_HINT, StepPanel
 from datum.rebuild import Rebuilder
 from datum.sketcher import Sketcher
 from datum.updater_ui import Updater
 from datum.viewer import VIEWS, Viewer
 
 HINT = "Left drag: spin   ·   Right drag: slide   ·   Wheel: zoom   ·   Shift+click: pick more"
+MEASURE_KEYS = "Measuring   ·   Click one thing, or two to measure between them   ·   Esc: stop"
 ENDING = ".datum.json"
 Key = QKeySequence.StandardKey
 DRAW = ["rectangle", "circle", "slot", "polygon", "line", "arc", "guide"]
@@ -96,10 +101,12 @@ class MainWindow(QMainWindow):
         self.viewer = Viewer(self)
         self.setCentralWidget(self.viewer)
         self.viewer.picked.connect(self.show_picked)
+        self.viewer.measure_done.connect(self.stop_measuring)
 
         self.panel = StepPanel()
         self.panel.chosen.connect(self.choose)
         self.panel.edited.connect(self.edit)
+        self.panel.moved.connect(self.move_step)
         self.panel.delete_asked.connect(self.delete)
         self.panel.repick_asked.connect(self.repick)
         dock = QDockWidget("Steps", self)
@@ -114,6 +121,10 @@ class MainWindow(QMainWindow):
         self.sketcher.says.connect(self._show_size)
         self._drawing_on = {}
         self._fine_while_drawing = [self.draw_line, self.draw_arc, self.undo]
+        self._fine_while_measuring = [
+            self.toggle_measure, self.undo, self.redo, self.save, self.save_as,
+            self.export, self.export_exact,
+        ]
         self._make_actions()
         self.size_label = QLabel()
         self.face_label = QLabel()
@@ -128,6 +139,8 @@ class MainWindow(QMainWindow):
             # Views work while drawing. Anything else ends the drawing first.
             if slot not in self._fine_while_drawing:
                 self.sketcher.stop()
+            if slot not in self._fine_while_measuring:
+                self.stop_measuring()
             slot()
 
         def action(text, slot, shortcut=None, tip=""):
@@ -191,6 +204,9 @@ class MainWindow(QMainWindow):
                 "Repeat", self.add_repeat, "E", "Copy a step in rows or around a circle"
             ),
             "mirror": action("Mirror", self.add_mirror, "M", "Make the other half"),
+            "measure": action(
+                "Measure", self.toggle_measure, "T", "Measure points, edges, holes and walls"
+            ),
             "updates": action("Check for updates...", self.updater.check),
             "about": action("About Datum", self.show_about),
         }
@@ -198,6 +214,8 @@ class MainWindow(QMainWindow):
         a["redo"].setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         slots = [lambda n=name: self.viewer.set_view(n) for name in VIEWS]
         self._fine_while_drawing += slots
+        self._fine_while_measuring += slots
+        a["measure"].setCheckable(True)
         views = [
             action(name, slot, str(number), f"{name} view")
             for number, (name, slot) in enumerate(zip(VIEWS, slots), start=1)
@@ -211,12 +229,15 @@ class MainWindow(QMainWindow):
             menu = self.menuBar().addMenu(title)
             for name in items:
                 menu.addAction(a[name]) if name else menu.addSeparator()
-        self.menuBar().addMenu("View").addActions(views)
+        looking = self.menuBar().addMenu("View")
+        looking.addActions(views)
+        looking.addSeparator()
+        looking.addAction(a["measure"])
         self.menuBar().addMenu("Help").addActions([a["updates"], a["about"]])
 
         bar = self.addToolBar("Tools")
         bar.setMovable(False)
-        for group in (DRAW, ["undo", "redo"], ["export"]):
+        for group in (DRAW, ["undo", "redo"], ["measure"], ["export"]):
             bar.addActions([a[name] for name in group])
             bar.addSeparator()
         for name in DRAW:
@@ -234,9 +255,10 @@ class MainWindow(QMainWindow):
         """Show the steps now, and the part as soon as it's rebuilt."""
         if self.document.step(self.chosen_id) is None:
             self.chosen_id = None
-        if self.document.steps != self._asked_for:
-            self._asked_for = self.document.steps
-            self.rebuilder.ask(self.document.steps)
+        steps = usable(self.document.steps)
+        if steps != self._asked_for:  # a new name doesn't change the part
+            self._asked_for = steps
+            self.rebuilder.ask(steps)
             self._slow.start()
         self._show_design()
 
@@ -259,9 +281,14 @@ class MainWindow(QMainWindow):
     def _show_design(self) -> None:
         steps, part = self.document.steps, self.result.part
         failed_id, problem = self.result.failed_id, self.result.problem
-        if self.document.step(failed_id) is None:  # deleted, and not rebuilt yet
-            failed_id, problem = None, ""
-        self.panel.show_steps(steps, self.chosen_id, failed_id, problem)
+        out = left_out(steps)
+        if self.document.step(failed_id) is None or failed_id in out:
+            failed_id, problem = None, ""  # deleted or switched off, and not rebuilt yet
+        self.panel.show_steps(
+            steps, self.chosen_id, failed_id, problem,
+            [step_id for step_id, behind in out.items() if behind],
+            self.document.explain_left_out(),
+        )
         self.viewer.show_outlines(self._outlines(), self._guides())
         if not self.busy:
             self.size_label.setText(self.size.describe() if self.size else "No solid yet")
@@ -272,7 +299,7 @@ class MainWindow(QMainWindow):
         waiting = bool(self.document.waiting_sketches())
         a["pull"].setEnabled(waiting)
         a["pocket"].setEnabled(waiting and part is not None)
-        for name in ("holes", "round", "chamfer", "hollow", "repeat", "mirror"):
+        for name in ("holes", "round", "chamfer", "hollow", "repeat", "mirror", "measure"):
             a[name].setEnabled(part is not None)
         for name in ("export", "export_step"):
             a[name].setEnabled(part is not None and not self.busy)
@@ -309,6 +336,9 @@ class MainWindow(QMainWindow):
 
     def show_picked(self, shapes) -> None:
         self.picked = shapes
+        if self.viewer.measuring:
+            self._show_reading()
+            return
         text = ""
         if len(shapes) == 1:
             info = face_info if shapes[0].ShapeType() == TopAbs_FACE else edge_info
@@ -316,6 +346,50 @@ class MainWindow(QMainWindow):
         elif shapes:
             text = f"{len(shapes)} things picked"
         self.face_label.setText(f"|   {text}" if text else "")
+
+    # --- measuring --------------------------------------------------------
+
+    def toggle_measure(self) -> None:
+        if self.viewer.measuring:
+            self.stop_measuring()
+            return
+        self.viewer.measure(True)
+        self.actions_by_name["measure"].setChecked(True)
+        self.hint.setText(MEASURE_KEYS)
+
+    def stop_measuring(self) -> None:
+        self.actions_by_name["measure"].setChecked(False)
+        if self.viewer.measuring:
+            # Keep a picked face or edge for the next tool. Nothing else uses corners.
+            kept = [s for s in self.picked if s.ShapeType() != TopAbs_VERTEX]
+            keep = bool(kept) and len(kept) == len(self.picked)
+            self.viewer.measure(False, keep)
+            self.panel.show_reading(None)
+            self.hint.setText(HINT)
+            if keep:
+                self.show_picked(kept)
+
+    def _show_reading(self) -> None:
+        """What the picked things measure, beside the steps and drawn on the part."""
+        self.face_label.setText("")
+        reading = Reading("Measure", (), None)
+        try:
+            if len(self.picked) == 1:
+                whole = self.result.part.wrapped
+                reading = measure_one(self.picked[0], whole, self.viewer.spot)
+            elif self.picked:
+                reading = measure_two(*self.picked[:2])
+        except DesignError as error:
+            self._tell(str(error))
+        except Exception:  # OpenCascade gave up on these two
+            self._tell("Datum couldn't measure that. Try clicking something beside it.")
+        if not reading.rows:
+            self.panel.show_reading(Reading(MEASURE_HINT, ()))
+        else:
+            self.panel.show_reading(reading)
+        ends = reading.line
+        line = [Edge.make_line(*ends)] if ends and math.dist(*ends) > 1e-6 else []
+        self.viewer.show_preview(line, reading.marks, through=True)
 
     def _picked_faces(self) -> list:
         return [shape for shape in self.picked if shape.ShapeType() == TopAbs_FACE]
@@ -431,21 +505,32 @@ class MainWindow(QMainWindow):
         able = [
             s
             for s in self.document.steps
-            if isinstance(s, CAN_COPY) and not (isinstance(s, Mirror) and s.what == "part")
+            if isinstance(s, CAN_COPY)
+            and not (isinstance(s, Mirror) and s.what == "part")
+            and s.id not in left_out(self.document.steps)
         ]
+        if not able:
+            raise DesignError("There's nothing to copy yet. Add a pull, pocket or holes first.")
         chosen = [
             s for s in able if self.chosen_id in (s.id, getattr(s, "sketch", None))
         ]
         return (chosen or able)[-1]
 
     def add_repeat(self) -> None:
-        target = self._step_to_copy()
-        self.add(Repeat, target=target.id)
+        try:
+            self.add(Repeat, target=self._step_to_copy().id)
+        except DesignError as error:
+            self._tell(str(error))
 
     def add_mirror(self) -> None:
-        target = self._step_to_copy()
+        try:
+            target = self._step_to_copy()
+        except DesignError as error:
+            self._tell(str(error))
+            return
         # Mirroring the first solid means making the other half of everything.
-        first = next(s for s in self.document.steps if isinstance(s, Pull))
+        out = left_out(self.document.steps)
+        first = next((s for s in self.document.steps if isinstance(s, Pull) and s.id not in out), None)
         self.add(Mirror, target=target.id, what="part" if target is first else "step")
 
     def _picked_edges(self) -> tuple:
@@ -502,15 +587,26 @@ class MainWindow(QMainWindow):
 
     def edit(self, step_id, name, value) -> None:
         try:
-            self.document.change(step_id, **{name: value})
+            if name == "name":
+                self.document.rename(step_id, value)
+            else:
+                self.document.change(step_id, **{name: value})
         except DesignError as error:
             self.statusBar().showMessage(str(error), 8000)
+        self.refresh()
+
+    def move_step(self, step_id, place) -> None:
+        try:
+            self.document.move(step_id, place)
+            self.chosen_id = step_id
+        except DesignError as error:
+            self._tell(str(error))
         self.refresh()
 
     def delete(self, step_id) -> None:
         gone = self.document.delete(step_id)
         self.refresh()
-        names = " and ".join(s.title for s in gone)
+        names = " and ".join(s.called for s in gone)
         self.statusBar().showMessage(f"Deleted {names}. Undo brings it back.", 5000)
 
     def undo(self) -> None:
@@ -528,9 +624,10 @@ class MainWindow(QMainWindow):
 
     def _use(self, document, path) -> None:
         self.sketcher.stop()
+        self.stop_measuring()
         self.document, self.path, self.chosen_id = document, path, None
-        self._asked_for = document.steps
-        self.rebuilder.ask(document.steps, new_design=True)
+        self._asked_for = usable(document.steps)
+        self.rebuilder.ask(self._asked_for, new_design=True)
         self._slow.start()
         # Forget the old part now, so nothing can be drawn on one of its faces.
         self.result, self.size, self._shown_part = Result(None), None, None
@@ -617,12 +714,20 @@ class MainWindow(QMainWindow):
         return self._try(f"Couldn't save {path.name}.", job)
 
     def _can_export(self) -> bool:
-        if self.result.failed_id is None:
+        if self.result.failed_id is not None or self.document.left_out_for_good():
+            QMessageBox.warning(
+                self, "Datum", "One of the steps has a problem. Fix or delete it, then export."
+            )
+            return False
+        missing = self.document.explain_left_out()
+        if not missing:
             return True
-        QMessageBox.warning(
-            self, "Datum", "One of the steps has a problem. Fix or delete it, then export."
-        )
-        return False
+        box = QMessageBox(QMessageBox.Icon.Question, "Datum", "", parent=self)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText("\n\n".join([*missing, "Export the part without them?"]))
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        return box.exec() == QMessageBox.StandardButton.Yes
 
     def export(self) -> None:
         if self._can_export():

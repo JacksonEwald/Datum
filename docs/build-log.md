@@ -4,6 +4,41 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 1D: history and measuring
+
+*2026-12-19 · [Datum 0.4.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.4.0)*
+
+![The case in Datum, with the distance between two mounting posts measured centre to centre as 58 mm](log/1d-measured.png)
+
+**What works now**
+
+I can measure the part. One click gives a corner's X, Y and Z, a hole's diameter, or how thick a wall is at that spot. Two clicks give the distance or the angle between them. Holes are measured centre to centre, because that's the number I need when something has to bolt on. The answers come from the exact shape, not from the triangles on screen.
+
+![The front wall picked, showing it's 2 mm thick](log/1d-wall.png)
+
+The list of steps is easier to live with too. The case has 30 of them, and "Pocket, Pocket, Pocket" doesn't help me find the USB port. Now I can name steps, switch them off and on, and drag them into a different order.
+
+![The same case with its hollow switched off, and the steps that needed it marked as left out](log/1d-switched-off.png)
+
+When a step needs one that's switched off or deleted, Datum says which. Only the steps that need it are left out. Before this, everything after the broken step stopped.
+
+A step can't be moved above something it needs, and Datum names the one in the way. It knows because every face already remembers which steps made it. That was built in 1B to survive size changes, and it turned out to answer this question as well.
+
+The test part is the Raspberry Pi case again, finished this time. A simulated mouse names its steps, switches some off, moves them around, measures it, then makes the case bigger with thicker walls and measures the new wall.
+
+**What went wrong**
+
+- **Clicking a hole sometimes measured a corner.** Every circle has a hidden point where it starts. Datum took that for a real corner, so it now only counts points where edges meet.
+- **The measuring line hid behind walls.** Every check passed, and I only saw it in the screenshot. It's drawn on top of everything now.
+- **Two quick changes became one undo.** That's right for holding down an arrow on a size, but not for switching a step off and on. Every name and every switch is its own undo now.
+
+**What's missing**
+
+- Deleting a step and opening the file again forgets the deleted step's name. Datum still says which steps are waiting.
+- Measurements can't be kept on the part. They go away when the Measure tool closes.
+
+**Next: finish stage 1 myself.** All the tools for it are here now. I still have to design a case with them, change its size and walls, and open it in my slicer and in FreeCAD. After that comes stage 2, smart sketches.
+
 ## 1C: drawing and repeating
 
 *2026-12-17 · [Datum 0.3.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.3.0)*

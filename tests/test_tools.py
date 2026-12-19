@@ -318,14 +318,15 @@ def test_faces_that_joined_and_then_split_apart_stop_and_ask():
     assert result.failed_id == boss.id and "split" in result.problem
 
 
-def test_a_deleted_face_stops_and_asks_and_can_be_picked_again():
+def test_a_deleted_face_asks_and_can_be_picked_again():
     doc = block()
     post = doc.add(Circle, diameter=20)
     pull = doc.add(Pull, sketch=post.id, height=30)
     hole = doc.add(Holes, diameter=3, through=False, depth=5, on=face(doc, TOP))
     doc.delete(pull.id)
-    result = build(doc, good=False)
-    assert result.failed_id == hole.id and "any more" in result.problem
+    result = build(doc)  # without the hole, which has nowhere to go
+    assert result.part.volume == pytest.approx(48000)
+    assert doc.left_out_for_good()
     doc.change(hole.id, on=result.body.face_ref(flat_faces(result, TOP)[0]))
     assert volume(doc) == pytest.approx(48000 - math.pi * 1.5**2 * 5)
 

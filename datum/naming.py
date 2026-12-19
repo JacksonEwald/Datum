@@ -25,7 +25,7 @@ from OCP.collections import (
     IndexedDataMap_TopoDS_Shape_List_TopoDS_Shape_TopTools_ShapeMapHasher as Ancestors,
 )
 from OCP.collections import IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher as ShapeMap
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
 from OCP.TopExp import TopExp
 
 from datum.geometry import face_info
@@ -36,6 +36,28 @@ def sub_shapes(shape, kind) -> list:
     found = ShapeMap()
     TopExp.MapShapes_s(shape, kind, found)
     return [found.FindKey(i) for i in range(1, found.Extent() + 1)]
+
+
+def corners(shape) -> list:
+    """Points where edges really meet.
+
+    OpenCascade also puts a point where each full circle starts, which nobody can see.
+    """
+    meeting, found = Ancestors(), []
+    TopExp.MapShapesAndAncestors_s(shape, TopAbs_VERTEX, TopAbs_EDGE, meeting)
+    around = Ancestors()
+    TopExp.MapShapesAndAncestors_s(shape, TopAbs_EDGE, TopAbs_FACE, around)
+    for i in range(1, meeting.Extent() + 1):
+        real = []
+        for edge in meeting.FindFromIndex(i):
+            faces = list(around.FindFromKey(edge)) if around.Contains(edge) else []
+            seam = all(face.IsSame(faces[0]) for face in faces)
+            ring = len(sub_shapes(edge, TopAbs_VERTEX)) < 2
+            if not seam and not ring and not any(edge.IsSame(other) for other in real):
+                real.append(edge)
+        if len(real) > 1:
+            found.append(meeting.FindKey(i))
+    return found
 
 
 class Body:

@@ -6,7 +6,7 @@ A free, offline CAD program for designing 3D prints and robotics parts.
 
 Draw a shape with the mouse or exact sizes, pull it into a solid, cut, round and hollow it, and export it for 3D printing. Every step stays editable, so changing one size updates the whole part.
 
-**It's early.** Datum makes plates, brackets, motor mounts, and cases for electronics today. Measuring and reordering steps are next. A robotics toolbox with screw, bearing and motor mounts comes later.
+**It's early.** Datum makes plates, brackets, motor mounts, and cases for electronics today. Sketches that hold themselves together are next. A robotics toolbox with screw, bearing and motor mounts comes later.
 
 - **Offline:** no account and no cloud. It only goes online when you click **Check for updates**.
 - **Exact:** it uses Open CASCADE, the same geometry engine as FreeCAD, so a 3.4 mm hole is a true circle.
@@ -29,12 +29,13 @@ You need 64-bit Windows 10 or 11. On Linux, run it from the code (below).
 5. **Repeat** copies a step in rows or around a circle. **Mirror** makes the other half of the part, or of one step.
 6. **Round** and **Chamfer** work on the edges you click. Shift+click picks more than one, and picking a face takes all of its edges.
 7. **Hollow** empties the part. Click the side that should be open first.
-8. Click any step in the list to change its sizes. The whole part updates.
-9. **Export STL** saves it for the slicer, in millimetres. **File → Export STEP** saves the exact shape for other CAD programs.
+8. Click any step in the list to change its sizes. The whole part updates. Double-click a step to name it, untick it to switch it off, and drag it to move it.
+9. **Measure** gives the size of what you click, or the distance or angle between two things. Click a wall to see how thick it is there.
+10. **Export STL** saves it for the slicer, in millimetres. **File → Export STEP** saves the exact shape for other CAD programs.
 
 Want something to take apart? Open the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change their sizes, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.
 
-If a step can't work, Datum says which one and why, and keeps the last good part on screen.
+If a step can't work, Datum says which one and why, and keeps the last good part on screen. If a step needs one that's switched off or deleted, only the steps that need it are left out.
 
 | Do this | What happens |
 |---|---|
@@ -51,6 +52,9 @@ If a step can't work, Datum says which one and why, and keeps the last good part
 | P, K, H | Pull, Pocket, Holes |
 | F, B, W | Round, Chamfer, Hollow |
 | E, M | Repeat, Mirror |
+| T | Measure |
+| Double-click or F2 on a step | Name it |
+| Alt+Up, Alt+Down on a step | Move it |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
 | Ctrl+S, Ctrl+E, Ctrl+Shift+E | Save, export STL, export STEP |
 
@@ -64,8 +68,8 @@ A *datum* is the reference point or surface that engineers measure everything el
 
 | Stage | What it adds | Test part | Status |
 |---|---|---|---|
-| 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing and mirroring, then measuring | Electronics case, motor plate | **Drawing and mirroring out now** (0.3.0), measuring is next |
-| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | Planned |
+| 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing, mirroring, measuring | Electronics case, motor plate | **All the tools are out** (0.4.0). It's done when I've designed a case with them myself |
+| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | Next |
 | 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
 | 5 | Gears and print checks | Gear pair that turns | Planned |
@@ -92,7 +96,8 @@ python3 -m venv .venv
 | `datum/mesh.py` | Checks an STL for gaps |
 | `datum/naming.py` | Remembers which face is which, so later steps survive a change |
 | `datum/engine.py`, `datum/rebuild.py` | Runs the geometry in its own process, in the background |
-| `datum/geometry.py` | Measures shapes and describes picked faces |
+| `datum/measure.py` | The Measure tool: points, holes, walls, distances and angles |
+| `datum/geometry.py` | Describes picked faces, and where drawings sit |
 | `datum/update.py`, `datum/updater_ui.py` | Help → Check for updates |
 | `datum/panel.py` | The step list and size boxes |
 | `datum/viewer.py` | The 3D view: OpenCascade drawing inside a Qt window |

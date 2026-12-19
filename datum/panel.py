@@ -3,24 +3,38 @@
 import math
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFormLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMenu,
     QPushButton,
     QSpinBox,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
+
+from datum.model import LONGEST_NAME
+
+MEASURE_HINT = (
+    "Click a corner, edge or face. Then click another to measure between them, "
+    "or empty space to start again."
+)
+STEP_ID = Qt.ItemDataRole.UserRole
+STEP_NAME = STEP_ID + 1
+PROBLEM, WAITING = "#c0392b", "#b9770e"
 
 START_HINT = "Click Rectangle or Circle, then drag to draw your first shape."
 
@@ -257,7 +271,7 @@ def used_text(step, steps) -> tuple[str, str]:
         if step.kind == "mirror" and step.what == "part":
             return "", ""
         number, target = next((n, s) for n, s in enumerate(steps, 1) if s.id == step.target)
-        return f"Copies step {number}: {target.title}, {target.summary()}", ""
+        return f"Copies step {number}: {target.called}, {target.summary()}", ""
     if step.kind in ("round", "chamfer"):
         return f"Edges: {len(step.edges)}", "Use the picked edges"
     if step.kind == "hollow":
@@ -272,8 +286,154 @@ def used_text(step, steps) -> tuple[str, str]:
     return "", ""
 
 
+class _NameEditor(QStyledItemDelegate):
+    """Typing over a step in the list changes its name, not its number or sizes."""
+
+    renamed = Signal(int, str)
+
+    def createEditor(self, parent, _option, index):
+        editor = QLineEdit(parent)
+        editor.setPlaceholderText("Name this step")
+        editor.setText(index.data(STEP_NAME))
+        editor.setMaxLength(LONGEST_NAME)
+        return editor
+
+    def setEditorData(self, editor, index):
+        pass  # filled in once, so a rebuild finishing can't wipe what's being typed
+
+    def setModelData(self, editor, _model, index):
+        self.renamed.emit(index.data(STEP_ID), editor.text())
+
+
+class StepList(QListWidget):
+    """The steps. Tick to switch on and off, double-click to rename, drag to move."""
+
+    moved = Signal(int, int)  # step id, its new place counting from 0
+    switched = Signal(int, bool)  # step id, on or off
+    renamed = Signal(int, str)
+    delete_asked = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self._dragged = None
+        self.setMinimumHeight(150)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
+        self._editor = _NameEditor(self)
+        self._editor.renamed.connect(self.renamed)
+        self.setItemDelegate(self._editor)
+        self.itemChanged.connect(self._on_tick)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.customContextMenuRequested.connect(
+            lambda spot: self.menu().exec(self.viewport().mapToGlobal(spot))
+            if self.itemAt(spot)
+            else None
+        )
+        for keys, by in (("Alt+Up", -1), ("Alt+Down", 1)):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.setContext(Qt.ShortcutContext.WidgetShortcut)
+            shortcut.activated.connect(lambda by=by: self.nudge(by))
+
+    def show_steps(self, steps, chosen_id, failed_id, waiting) -> None:
+        """`waiting` are the ids of steps left out because of another step."""
+        self.blockSignals(True)
+        # Reuse the rows when it's the same steps, so a name being typed stays open.
+        if [self.item(row).data(STEP_ID) for row in range(self.count())] != [s.id for s in steps]:
+            self.clear()
+            for step in steps:
+                item = QListWidgetItem()
+                item.setData(STEP_ID, step.id)
+                flag = Qt.ItemFlag
+                item.setFlags(
+                    flag.ItemIsEnabled | flag.ItemIsSelectable | flag.ItemIsEditable
+                    | flag.ItemIsUserCheckable | flag.ItemIsDragEnabled
+                )
+                self.addItem(item)
+        current = None
+        for row, step in enumerate(steps):
+            item, note, look = self.item(row), "", None
+            if step.off:
+                note = " (off)"
+                look = self.palette().color(
+                    QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text
+                )
+            elif step.id == failed_id:
+                note, look = " (problem)", QColor(PROBLEM)
+            elif step.id in waiting:
+                note, look = " (left out)", QColor(WAITING)
+            item.setText(f"{row + 1}.  {step.called}{note}   {step.summary()}")
+            item.setToolTip(f"{step.title}, {step.summary()}")
+            item.setData(STEP_NAME, step.name)
+            item.setData(Qt.ItemDataRole.ForegroundRole, look)
+            item.setCheckState(Qt.CheckState.Unchecked if step.off else Qt.CheckState.Checked)
+            if step.id == chosen_id:
+                current = item
+        if current is not self.currentItem() or current is None:
+            self.setCurrentItem(current)
+            if current is None:
+                self.clearSelection()
+        self.blockSignals(False)
+
+    def _on_tick(self, item) -> None:
+        self.switched.emit(item.data(STEP_ID), item.checkState() == Qt.CheckState.Checked)
+
+    def menu(self) -> QMenu:
+        """What right-clicking the current step offers."""
+        item, menu = self.currentItem(), QMenu(self)
+        step_id, row = item.data(STEP_ID), self.currentRow()
+        on = item.checkState() == Qt.CheckState.Checked
+        menu.addAction("Rename\tF2", lambda: self.editItem(self.currentItem()))
+        menu.addAction(
+            "Switch off" if on else "Switch on", lambda: self.switched.emit(step_id, not on)
+        )
+        menu.addSeparator()
+        up = menu.addAction("Move up\tAlt+Up", lambda: self.nudge(-1))
+        up.setEnabled(row > 0)
+        down = menu.addAction("Move down\tAlt+Down", lambda: self.nudge(1))
+        down.setEnabled(row < self.count() - 1)
+        menu.addSeparator()
+        menu.addAction("Delete", lambda: self.delete_asked.emit(step_id))
+        return menu
+
+    def nudge(self, by) -> None:
+        row = self.currentRow() + by
+        if self.currentItem() and 0 <= row < self.count():
+            self.moved.emit(self.currentItem().data(STEP_ID), row)
+
+    # --- dragging a step to a new place --------------------------------------
+
+    def startDrag(self, actions) -> None:
+        self._dragged = self.currentItem().data(STEP_ID) if self.currentItem() else None
+        super().startDrag(actions)
+
+    def place_at(self, y) -> int:
+        """Which gap between the rows is nearest, counting from 0."""
+        middles = [self.visualItemRect(self.item(row)).center().y() for row in range(self.count())]
+        return sum(middle < y for middle in middles)
+
+    def dropEvent(self, event) -> None:
+        """Only say what was asked for. The design decides if the step can go there."""
+        event.setDropAction(Qt.DropAction.IgnoreAction)  # so Qt doesn't move the row itself
+        event.accept()
+        if event.source() is self:
+            self.drop_at(self._dragged, event.position().y())
+
+    def drop_at(self, step_id, y) -> None:
+        place = self.place_at(y)
+        ids = [self.item(row).data(STEP_ID) for row in range(self.count())]
+        if step_id in ids:
+            place -= ids.index(step_id) < place  # it leaves a gap behind
+            # Once Qt has finished with the drag, because this redraws the list.
+            QTimer.singleShot(0, lambda: self.moved.emit(step_id, place))
+
+
 class StepPanel(QWidget):
     chosen = Signal(object)  # step id, or None
+    moved = Signal(int, int)  # step id, its new place counting from 0
     edited = Signal(int, str, object)  # step id, setting name, new value
     delete_asked = Signal(int)
     repick_asked = Signal(int)  # use what's picked in the 3D view for this step
@@ -284,14 +444,26 @@ class StepPanel(QWidget):
         self._step = None
         self.boxes = {}
 
-        self.list = QListWidget()
+        self.list = StepList()
         self.list.currentItemChanged.connect(self._on_choose)
+        self.list.moved.connect(self.moved)
+        self.list.delete_asked.connect(self.delete_asked)
+        self.list.renamed.connect(lambda step_id, name: self.edited.emit(step_id, "name", name))
+        self.list.switched.connect(lambda step_id, on: self.edited.emit(step_id, "off", not on))
+        self.measured = QLabel()
+        self.measured.setWordWrap(True)
+        self.measured.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.measured.setStyleSheet(
+            "background: #24303d; color: #ffffff; border-radius: 4px; padding: 8px"
+        )
+        self.measured.hide()
         self.title = QLabel()
         self.title.setStyleSheet("font-weight: bold")
         self.form = QFormLayout()
         self.problem = QLabel()
         self.problem.setWordWrap(True)
-        self.problem.setStyleSheet("color: #c0392b")
+        self.missing = QLabel()
+        self.missing.setWordWrap(True)
         self.used = QLabel()
         self.used.setWordWrap(True)
         self.repick_button = QPushButton()
@@ -300,8 +472,14 @@ class StepPanel(QWidget):
         self.delete_button.clicked.connect(lambda: self.delete_asked.emit(self._step.id))
 
         layout = QVBoxLayout(self)
-        layout.addWidget(self.list, 1)
+        # A step's name is shown as typed, never read as formatting.
+        for label in (self.title, self.problem, self.missing, self.used, self.measured):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+        self.problem.setStyleSheet(f"color: {PROBLEM}")
+        layout.addWidget(self.measured)
+        layout.addWidget(self.list, 4)
         layout.addWidget(self.problem)
+        layout.addWidget(self.missing)
         layout.addWidget(self.title)
         layout.addWidget(self.used)
         layout.addWidget(self.repick_button)
@@ -309,26 +487,25 @@ class StepPanel(QWidget):
         layout.addWidget(self.delete_button)
         layout.addStretch(1)
 
-    def show_steps(self, steps, chosen_id, failed_id, problem) -> None:
-        self.list.blockSignals(True)
-        self.list.clear()
-        chosen = None
-        for number, step in enumerate(steps, start=1):
-            item = QListWidgetItem(f"{number}.  {step.title}   {step.summary()}")
-            item.setData(Qt.ItemDataRole.UserRole, step.id)
-            if step.id == failed_id:
-                item.setText(f"{item.text()}   (problem)")
-                item.setForeground(QColor("#c0392b"))
-            self.list.addItem(item)
-            if step.id == chosen_id:
-                self.list.setCurrentItem(item)
-                chosen = step
-        self.list.blockSignals(False)
+    def show_reading(self, reading) -> None:
+        """The answer from the Measure tool. None hides the box."""
+        self.measured.setVisible(reading is not None)
+        if reading is not None:
+            rows = [f"{name}:  {answer}" for name, answer in reading.rows]
+            self.measured.setText("\n".join([reading.title, *rows]))
+
+    def show_steps(self, steps, chosen_id, failed_id, problem, waiting=(), missing=()) -> None:
+        """`missing` says what the `waiting` steps are waiting for."""
+        self.list.show_steps(steps, chosen_id, failed_id, waiting)
+        chosen = next((step for step in steps if step.id == chosen_id), None)
+        self.missing.setText("\n\n".join(missing))
+        self.missing.setVisible(bool(missing))
+        self.missing.setStyleSheet(f"color: {WAITING}")
 
         if failed_id is not None:
             number = next(n for n, s in enumerate(steps, start=1) if s.id == failed_id)
             problem = f"Step {number}: {problem}"
-            if number < len(steps):
+            if any(not step.off and step.id not in waiting for step in steps[number:]):
                 problem += " The steps after it are waiting."
         self.problem.setText(problem)
         self.problem.setVisible(bool(problem))
@@ -348,7 +525,7 @@ class StepPanel(QWidget):
         if step is None:
             self.title.setText("Click a step to change its sizes." if steps else START_HINT)
             return
-        self.title.setText(step.title)
+        self.title.setText(f"{step.name} ({step.title})" if step.name else step.title)
         on = getattr(_drawing_of(step, steps), "on", None)
         across, up = AXES.get(on.label if on else "", ("across", "up"))
         for name, label in FORMS[step.kind]:
@@ -410,4 +587,4 @@ class StepPanel(QWidget):
         self.edited.emit(self._step.id, name, value)
 
     def _on_choose(self, item, _previous) -> None:
-        self.chosen.emit(item.data(Qt.ItemDataRole.UserRole) if item else None)
+        self.chosen.emit(item.data(STEP_ID) if item else None)

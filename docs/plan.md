@@ -112,13 +112,13 @@ Shown on: a case for a Raspberry Pi 4, in [examples](../examples). Openings stay
 
 Shown on: a [NEMA 17 motor plate](../examples/nema-17-motor-plate.datum.json) with slotted holes, so the motor can slide to tighten a belt.
 
-**1D, history and measuring: next**
+**1D, history and measuring: done in 0.4.0**
 
 - Rename steps, switch them off and on, and reorder them where that's possible
 - Show clearly when a step depends on something that's gone
 - Measure point to point, diameter, radius, angle and wall thickness, and read the X, Y and Z of a point
 
-Shown on: the finished case, reworked and measured.
+Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json), with its steps named, reworked and measured.
 
 **Test part for the whole stage:** an electronics case with a hollow inside, mounting posts, screw holes, cable openings and rounded edges.
 
@@ -217,4 +217,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Stage 1D: renaming, switching off and reordering steps, and measuring the part.
+Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD. Then stage 2, smart sketches.

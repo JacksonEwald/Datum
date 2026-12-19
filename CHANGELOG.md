@@ -1,5 +1,21 @@
 # What's new in Datum
 
+## 0.4.0
+
+Keep a long list of steps tidy, and measure the part.
+
+- **Name your steps.** Double-click one and type, such as "Screw holes". Clear the name to get the normal one back.
+- **Switch steps off and on** with the tick beside them. The part rebuilds as if that step wasn't there, and nothing is lost.
+- **Move steps** by dragging them, or with Alt+Up and Alt+Down. If a step can't go there, Datum says which other step is in the way. Right-click a step for everything you can do with it.
+- **See what's missing.** If a step needs one that's switched off or deleted, Datum names it and leaves out only the steps that need it. The rest of the part stays.
+- **Measure** (press T). Click a corner for its X, Y and Z, a hole for its diameter and radius, or a wall to see how thick it is at that spot. Click a second thing for the distance or angle between them. Holes are measured centre to centre.
+
+The Raspberry Pi 4 case in the [examples folder](https://github.com/JacksonEwald/Datum/tree/main/examples) now has its steps named.
+
+Designs from older versions still open. Designs saved in 0.4.0 won't open in older versions.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.4.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.3.0
 
 Draw with the mouse, and stop making the same thing four times.

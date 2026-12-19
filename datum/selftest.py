@@ -9,15 +9,16 @@ import traceback
 from pathlib import Path
 
 from build123d import GeomType
-from OCP.TopAbs import TopAbs_EDGE
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_VERTEX
 from PySide6.QtCore import QElapsedTimer, QEvent, QPoint, QPointF, Qt, QThread
 from PySide6.QtGui import QKeyEvent, QMouseEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QToolBar
+from PySide6.QtWidgets import QApplication, QLineEdit, QToolBar
 
 from datum.build import GROUND, export_step
 from datum.geometry import face_placement
 from datum.model import Document
+from datum.panel import STEP_ID
 
 LEFT, RIGHT, NONE = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.NoButton
 
@@ -191,7 +192,9 @@ def _make_case(tools) -> None:
     settle()
     pick_step(3)
     problem = window.panel.problem.text()
-    check("losing a face stops and asks", "isn't there any more" in problem, problem)
+    problem = problem or window.panel.missing.text()
+    check("losing a face says which step was deleted", "which was deleted" in problem, problem)
+    check("and the rest of the part is still there", abs(solid().volume - 24000) < 0.01)
     picture("10-pick-again")
     viewer.set_view("Top")
     click_at(5, 5, 10)
@@ -416,6 +419,166 @@ def _make_motor_plate(tools) -> None:
           and len(window.document.steps) == count)
 
 
+def _finish_case(tools) -> None:
+    """The stage 1D test part: the same case, named, reworked and measured."""
+    window, viewer, out, app = tools["window"], tools["viewer"], tools["out"], tools["app"]
+    press, click, click_at, key = tools["press"], tools["click"], tools["click_at"], tools["key"]
+    type_in, pick_step, check = tools["type_in"], tools["pick_step"], tools["check"]
+    picture, settle = tools["picture"], tools["settle"]
+    steps_list, panel = window.panel.list, window.panel
+
+    def solid():
+        return window.result.part
+
+    def row_of(kind, number=0):
+        rows = [i for i, s in enumerate(window.document.steps) if s.kind == kind]
+        return rows[number]
+
+    def names():
+        return [s.called for s in window.document.steps]
+
+    def rename(row, name):
+        """Double-click, type, Enter."""
+        steps_list.scrollToItem(steps_list.item(row))
+        spot = steps_list.visualItemRect(steps_list.item(row)).center()
+        QTest.mouseClick(steps_list.viewport(), LEFT, pos=spot)
+        QTest.mouseDClick(steps_list.viewport(), LEFT, pos=spot)
+        editor = steps_list.viewport().findChild(QLineEdit)
+        editor.selectAll()
+        QTest.keyClicks(editor, name)
+        QTest.keyClick(editor, Qt.Key.Key_Return)
+        settle()
+
+    def switch(row, on):
+        state = Qt.CheckState.Checked if on else Qt.CheckState.Unchecked
+        steps_list.item(row).setCheckState(state)
+        settle()
+
+    def answer():
+        return panel.measured.text()
+
+    window._use(Document(), None)
+    settle()
+    check("the case from before opens", window.open_from(out / "pi-case.datum.json"))
+    settle()
+    full, faces = solid().volume, len(solid().faces())
+    part = window.result.part
+
+    rename(1, "Outside")
+    check("double-click and typing names a step", names()[1] == "Outside"
+          and "Outside" in steps_list.item(1).text(), steps_list.item(1).text())
+    check("a new name doesn't rebuild the part", window.result.part is part)
+    for row, name in (
+        (2, "Round corners"), (3, "Inside"), (row_of("holes"), "Screw holes"),
+        (row_of("pocket", 0), "USB-C power"), (row_of("pocket", 1), "Screen 1"),
+        (row_of("pocket", 2), "Screen 2"), (row_of("pocket", 3), "Sound"),
+        (row_of("pocket", 4), "Network"), (row_of("pocket", 5), "USB 3"),
+        (row_of("pocket", 6), "USB 2"), (row_of("pocket", 7), "Memory card"),
+        (row_of("chamfer"), "Bottom edge"),
+    ):
+        rename(row, name)
+    check("every name is kept", "Memory card" in names() and "Bottom edge" in names())
+
+    # Off and on again.
+    row = row_of("holes")
+    switch(row, False)
+    check("a step switches off", solid().volume > full + 1 and "(off)" in steps_list.item(row).text(),
+          steps_list.item(row).text())
+    switch(row, True)
+    check("and back on", abs(solid().volume - full) < 0.001)
+    pick_step(3)
+    switch(3, False)
+    words = panel.missing.text()
+    check("steps that needed it say so", words.startswith("Inside (step 4) is switched off.")
+          and "left out" in words, words)
+    check("and the rest of the part is still there", window.result.failed_id is None
+          and solid().volume > full)
+    viewer.set_view("Home")
+    picture("14-switched-off")
+    press("undo")
+    check("undo switches it back on", abs(solid().volume - full) < 0.001
+          and not panel.missing.isVisible())
+
+    # Moving steps. A step never goes above something it needs.
+    before = window.document.steps
+    panel.list.setCurrentRow(row_of("slot"))
+    settle()
+    steps_list.setFocus()
+    sketch = window.document.steps[row_of("slot")]
+    steps_list.scrollToTop()
+    target = steps_list.visualItemRect(steps_list.item(4)).top() + 2
+    steps_list.drop_at(sketch.id, target)
+    settle()
+    check("a step can be moved", window.document.steps.index(sketch) == 4,
+          f"to place {window.document.steps.index(sketch) + 1}")
+    check("and the part is the same", abs(solid().volume - full) < 0.001)
+    steps_list.drop_at(sketch.id, 0)
+    settle()
+    words = window.statusBar().currentMessage()
+    check("but not above what it needs", "can't go above" in words, words)
+    check("the list stays as it was", steps_list.item(4).data(STEP_ID) == sketch.id
+          and window.document.steps.index(sketch) == 4)
+    QTest.keyClick(steps_list, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
+    settle()
+    check("Alt+Down moves a step too", window.document.steps.index(sketch) == 5)
+    while window.document.steps != before and window.document.can_undo:
+        press("undo")
+    check("undo puts it all back", window.document.steps == before)
+
+    # Measuring.
+    viewer.set_view("Top")
+    window.actions_by_name["measure"].trigger()
+    settle()
+    check("measuring says what to do", "Click a corner" in answer(), answer())
+    click_at(-39 + 1.1, -24.5, 6)
+    check("a screw hole's size", "Diameter:  2.2 mm" in answer(), answer())
+    click_at(19 + 1.1, -24.5, 6)
+    check("centre to centre", "Centre to centre:  58 mm" in answer(), answer())
+    viewer.set_view("Home")
+    picture("15-measured")
+    viewer.set_view("Front")
+    click_at(38, -32, 24)
+    check("wall thickness", "Thickness here:  2 mm" in answer(), answer())
+    viewer.spin(60, 60)
+    picture("16-wall")
+    viewer.set_view("Home")
+    click(QPointF(viewer.width() - 5, 5))
+    check("clicking beside the part starts again", "Click a corner" in answer(), answer())
+    click_at(43, -32, 28)
+    point = "Point" in answer() and "X:  43 mm" in answer() and "Z:  28 mm" in answer()
+    check("a corner gives X, Y and Z", point, answer())
+    key(Qt.Key.Key_Escape)
+    check("Esc stops measuring", not viewer.measuring and not panel.measured.isVisible()
+          and not window.actions_by_name["measure"].isChecked())
+    click_at(43, -32, 28)
+    kinds = [shape.ShapeType() for shape in window.picked]
+    check("corners can't be picked any more", TopAbs_VERTEX not in kinds)
+    check("measuring didn't change the design", window.document.steps == before)
+
+    # The whole point of stage 1: a different size, and everything follows.
+    for row, setting, value in ((0, "width", "104"), (0, "depth", "70"), (1, "height", "32"),
+                                (3, "wall", "2.5")):
+        pick_step(row)
+        type_in(setting, value)
+    check("the finished case still resizes", window.size_label.text().startswith("104 × 70 × 32")
+          and len(solid().faces()) == faces, window.size_label.text())
+    viewer.set_view("Front")
+    window.actions_by_name["measure"].trigger()
+    click_at(38, -35, 28)
+    check("the new wall measures right", "Thickness here:  2.5 mm" in answer(), answer())
+    window.actions_by_name["measure"].trigger()
+    settle()
+    while window.document.steps != before and window.document.can_undo:
+        press("undo")
+
+    design = out / "finished-case.datum.json"
+    check("the finished case saves", window.save_to(design))
+    window._use(Document(), None)
+    check("and opens with its names", window.open_from(design) and window.document.steps == before)
+    settle()
+    check("as the same case", abs(solid().volume - full) < 0.001)
+
+
 def run(app, window, folder) -> int:
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -461,6 +624,7 @@ def run(app, window, folder) -> int:
     def check(name, ok, detail=""):
         nonlocal failed
         failed += not ok
+        detail = ", ".join(str(detail).splitlines())
         lines.append(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}".rstrip())
 
     def picture(name):
@@ -691,6 +855,7 @@ def run(app, window, folder) -> int:
 
         _make_case(locals())
         _make_motor_plate(locals())
+        _finish_case(locals())
     except Exception:
         failed += 1
         lines.append("FAIL  crashed\n" + traceback.format_exc())
