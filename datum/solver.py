@@ -330,11 +330,19 @@ class _Process:
         theirs.close()
 
     def ask(self, asked):
+        message = GAVE_UP
         try:
             self.pipe.send(asked)
-            if self.pipe.poll(LONGEST):
-                return self.pipe.recv()
-            message = GAVE_UP
+            waited = 0.0
+            while waited < LONGEST:
+                if self.pipe.poll(0.05):
+                    return self.pipe.recv()
+                # On Windows a crashed process doesn't close the pipe straight away,
+                # so look for it, rather than waiting all this time for nothing.
+                if not self.process.is_alive():
+                    message = CRASHED
+                    break
+                waited += 0.05
         except (EOFError, OSError, BrokenPipeError):
             message = CRASHED
         self.stop()

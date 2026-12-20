@@ -3,6 +3,7 @@
 import json
 import math
 import random
+import time
 from dataclasses import replace
 
 import pytest
@@ -506,8 +507,10 @@ def test_a_solver_crash_changes_nothing(monkeypatch):
     try:
         solver._process.process.kill()  # as if planegcs had crashed
         solver._process.process.join()
+        started = time.monotonic()
         with pytest.raises(Clash, match="crashed"):
             solve(sketch)
+        assert time.monotonic() - started < 3  # noticed straight away, not after 10 s
         assert solve(sketch).sketch == sketch  # and the next one starts afresh
     finally:
         solver.stop()
