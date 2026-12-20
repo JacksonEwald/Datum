@@ -26,8 +26,12 @@ jobs:
       - name: Install
         run: pip install -r requirements-dev.txt
 
+      # The output goes in the build report too, because the lab can't read these logs.
       - name: Geometry tests
-        run: python -m pytest -q tests
+        run: |
+          New-Item -ItemType Directory -Force check-output | Out-Null
+          python -m pytest -q -rfE --tb=short tests 2>&1 | Tee-Object -FilePath check-output/tests.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Package
         run: |
