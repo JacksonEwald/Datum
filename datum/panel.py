@@ -23,7 +23,9 @@ from PySide6.QtWidgets import (
 )
 
 from datum.model import LONGEST_NAME
-from datum.size_box import CornerTable, SizeBox, names_model, wrap
+from datum.model import RULE_LIMITS
+from datum.size_box import CornerTable, RuleTable, SizeBox, names_model, wrap
+from datum.solver import describe_rule
 
 MEASURE_HINT = (
     "Click a corner, edge or face. Then click another to measure between them, "
@@ -59,6 +61,7 @@ FORMS = {
         ("x", "Centre {u}"),
         ("y", "Centre {v}"),
     ],
+    "sketch": [("rules", "")],
     "outline": [("corners", ""), ("x", "Move along {u}"), ("y", "Move along {v}")],
     "line": [
         ("x", "Start {u}"),
@@ -183,6 +186,9 @@ def used_text(step, steps) -> tuple[str, str]:
         return f"Open side: {names}", "Open the picked faces"
     if step.kind == "holes" and step.on is None:
         return "Drilled from: the top of the part", "Move to the picked face"
+    if step.kind == "sketch":
+        where = f"the {step.on.label.lower()} face" if step.on else "the ground"
+        return f"Drawn on: {where}. Double-click a size to change it.", "Change the sketch"
     if hasattr(step, "on"):
         where = f"the {step.on.label.lower()} face" if step.on else "the ground"
         word = "Drilled from" if step.kind == "holes" else "Drawn on"
@@ -483,10 +489,16 @@ class StepPanel(QWidget):
         for name, label in FORMS[step.kind]:
             if name == "corners":
                 self.boxes[name].show_corners(step, across, up)
+            elif name == "rules":
+                self.boxes[name].show_rules([
+                    (r.number, describe_rule(r, step), r.value,
+                     step.sum_for(f"rules.{r.number}.value"), None)
+                    for r in step.rules if r.kind in RULE_LIMITS
+                ])
             else:
                 self.form.labelForField(self.boxes[name]).setText(label.format(u=across, v=up))
         for name, box in self.boxes.items():
-            if name == "corners":
+            if name in ("corners", "rules"):
                 continue
             box.blockSignals(True)
             if isinstance(box, QCheckBox):
@@ -505,6 +517,12 @@ class StepPanel(QWidget):
         if step is None:
             return
         for name, label in FORMS[step.kind]:
+            if name == "rules":
+                box = RuleTable(self.size_names)
+                box.typed.connect(lambda number, text: self._on_type(f"rules.{number}.value", text))
+                self.boxes[name] = box
+                self.form.addRow(box)
+                continue
             if name == "corners":
                 box = CornerTable(self.size_names)
                 box.typed.connect(self._on_type)

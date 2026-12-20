@@ -11,7 +11,7 @@ from pathlib import Path
 from packaging.requirements import Requirement
 
 HERE = Path(__file__).parent
-START = ["build123d", "PySide6-Essentials", "cadquery-ocp-novtk"]
+START = ["build123d", "PySide6-Essentials", "cadquery-ocp-novtk", "planegcs"]
 
 INTRO = """\
 THIRD-PARTY SOFTWARE IN DATUM
@@ -32,7 +32,14 @@ Open CASCADE Technology (the exact geometry and the 3D view)
 OCP, the Python connection to Open CASCADE
     Apache License 2.0. Source: https://github.com/CadQuery/OCP
 
-Both Qt and Open CASCADE are separate library files in Datum's _internal
+planegcs, the sketch solver (keeps a sketch's rules true)
+    FreeCAD's PlaneGCS solver, packaged for Python by the planegcs contributors.
+    GNU Lesser General Public License, version 2.1 or later.
+    Source: https://github.com/spookylukey/planegcs and https://github.com/FreeCAD/FreeCAD
+    It's built with Eigen (Mozilla Public License 2.0, https://eigen.tuxfamily.org)
+    and Boost (Boost Software License 1.0, https://www.boost.org).
+
+Qt, Open CASCADE and planegcs are separate library files in Datum's _internal
 folder. You may replace them with your own compatible versions.
 
 Open CASCADE brings some libraries of its own, including:

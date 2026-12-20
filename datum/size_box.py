@@ -290,3 +290,72 @@ class CornerTable(QTableWidget):
     def _on_change(self, item) -> None:
         name = ("x", "y", "arc")[item.column()]
         self.typed.emit(f"corners.{self._numbers[item.row()]}.{name}", item.text())
+
+
+class RuleTable(QTableWidget):
+    """A sketch's rules. The ones with a size can have it typed in, or a sum."""
+
+    typed = Signal(int, str)  # rule number, what was typed
+    chosen = Signal(object)  # rule number, or None
+    delete_asked = Signal(int)
+
+    def __init__(self, names):
+        super().__init__(0, 2)
+        self._numbers = []
+        self.setHorizontalHeaderLabels(["Rule", "Size"])
+        header = self.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.verticalHeader().hide()
+        self.verticalHeader().setDefaultSectionSize(24)
+        self.setMinimumHeight(120)
+        self.setWordWrap(False)
+        self.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
+        self.setItemDelegate(SumEditor(names, self))
+        self.itemChanged.connect(self._on_change)
+        self.itemSelectionChanged.connect(self._on_choose)
+
+    def show_rules(self, rows, chosen=None) -> None:
+        """`rows` are (number, words, value or None, sum, colour or None)."""
+        self.blockSignals(True)
+        self._numbers = [row[0] for row in rows]
+        self.setRowCount(len(rows))
+        for place, (number, words, value, sum_text, colour) in enumerate(rows):
+            item = QTableWidgetItem(words)
+            item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            item.setToolTip(words)
+            cell = sum_cell(value, sum_text) if value is not None else QTableWidgetItem("")
+            if value is None:
+                cell.setFlags(cell.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            for one in (item, cell):
+                if colour:
+                    one.setData(Qt.ItemDataRole.ForegroundRole, QColor(colour))
+            self.setItem(place, 0, item)
+            self.setItem(place, 1, cell)
+        if chosen in self._numbers:
+            self.selectRow(self._numbers.index(chosen))
+        else:
+            self.clearSelection()
+        self.blockSignals(False)
+
+    def edit_size(self, number) -> None:
+        """Ready to type the exact size of a rule just added."""
+        if number in self._numbers:
+            self.editItem(self.item(self._numbers.index(number), 1))
+
+    def _on_change(self, item) -> None:
+        if item.column() == 1:
+            self.typed.emit(self._numbers[item.row()], item.text())
+
+    def _on_choose(self) -> None:
+        rows = self.selectionModel().selectedRows()
+        self.chosen.emit(self._numbers[rows[0].row()] if rows else None)
+
+    def keyPressEvent(self, event):
+        rows = self.selectionModel().selectedRows()
+        if rows and event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace) and not self.state() == QTableWidget.State.EditingState:
+            self.delete_asked.emit(self._numbers[rows[0].row()])
+            return
+        super().keyPressEvent(event)

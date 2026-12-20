@@ -20,7 +20,8 @@ from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 # 3 added outlines, polygons, guides, repeats and mirrors.
 # 4 added names and switching off.
 # 5 added named sizes, and sums that use them. Older files still open.
-FORMAT_VERSION = 5
+# 6 added sketches held together by rules.
+FORMAT_VERSION = 6
 # Settings that older versions didn't have. Their steps get the normal value.
 ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5}
 
@@ -349,6 +350,226 @@ class GuideLine(_OnFace):
         return f"{math.dist(*self.ends()):.4g} mm"
 
 
+# --- sketches held together by rules (2B) ----------------------------------------
+
+ANGLE = (0.01, 179.99)
+
+
+@dataclass(frozen=True)
+class Spot:
+    """A point of a sketch. Lines that share a point are joined there."""
+
+    number: int  # never changes, so rules keep pointing at the same point
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
+class Piece:
+    """A line, arc or circle in a sketch.
+
+    A line goes between two points. An arc has its centre, start and end, and goes
+    the other way round from a clock. A circle has its centre and a radius.
+    """
+
+    number: int  # never changes, so a side of the solid keeps its name
+    kind: str  # "line", "arc" or "circle"
+    spots: tuple[int, ...]
+    radius: float = 0.0  # circles only
+    guide: bool = False  # only helps with drawing, and never becomes part of the solid
+
+
+PIECE_SPOTS = {"line": 2, "arc": 3, "circle": 1}
+
+
+@dataclass(frozen=True)
+class Rule:
+    """Something that must stay true, such as "line 3 is level" or "this is 40 mm".
+
+    `things` are the points and pieces it's about: "s4" is point 4, "p2" is piece 2.
+    A circle or arc in a distance, X or Y means its centre.
+    """
+
+    number: int
+    kind: str
+    things: tuple[str, ...]
+    value: float = 0.0  # only for rules with a size
+
+
+# The kinds of rule, and what each one can be about. "round" is a circle or arc.
+RULES = {
+    "joined": ("Joined", [("point", "point")]),
+    "horizontal": ("Horizontal", [("line",), ("point", "point")]),
+    "vertical": ("Vertical", [("line",), ("point", "point")]),
+    "parallel": ("Parallel", [("line", "line")]),
+    "square": ("Square", [("line", "line")]),
+    "equal": ("Equal", [("line", "line"), ("round", "round")]),
+    "length": ("Length", [("line",)]),
+    "width": ("Width", [("line",), ("point", "point"), ("round", "round")]),
+    "height": ("Height", [("line",), ("point", "point"), ("round", "round")]),
+    "distance": (
+        "Distance",
+        [("point", "point"), ("point", "line"), ("round", "round"), ("point", "round"),
+         ("round", "line"), ("line", "line")],
+    ),
+    "diameter": ("Diameter", [("round",)]),
+    "radius": ("Radius", [("round",)]),
+    "angle": ("Angle", [("line", "line")]),
+    "x": ("X", [("point",), ("round",)]),
+    "y": ("Y", [("point",), ("round",)]),
+}
+RULE_LIMITS = {
+    "length": SIZE, "width": SIZE, "height": SIZE, "distance": SIZE, "diameter": SIZE,
+    "radius": (SIZE[0] / 2, BIGGEST / 2), "angle": ANGLE, "x": PLACE, "y": PLACE,
+}
+MOST_SPOTS, MOST_PIECES, MOST_RULES = 2000, 1000, 2000
+
+
+@dataclass(frozen=True)
+class Sketch(_OnFace):
+    """Lines, arcs and circles held together by rules. Closed shapes inside others are holes.
+
+    The points always hold where the rules put them, worked out when something
+    changes. Making the solid only ever reads them, so it never needs the solver.
+    """
+
+    kind: ClassVar[str] = "sketch"
+    title: ClassVar[str] = "Sketch"
+    limits: ClassVar[dict] = {}
+
+    id: int
+    spots: tuple[Spot, ...] = ()
+    pieces: tuple[Piece, ...] = ()
+    rules: tuple[Rule, ...] = ()
+    on: FaceRef | None = None
+
+    @property
+    def guide(self) -> bool:
+        """Nothing in it can become part of the solid."""
+        return all(piece.guide for piece in self.pieces)
+
+    def spot(self, number) -> Spot:
+        return next(s for s in self.spots if s.number == number)
+
+    def piece(self, number) -> Piece:
+        return next(p for p in self.pieces if p.number == number)
+
+    def rule(self, number) -> Rule:
+        return next(r for r in self.rules if r.number == number)
+
+    def where(self, number) -> tuple[float, float]:
+        spot = self.spot(number)
+        return spot.x, spot.y
+
+    def thing_kind(self, thing) -> str | None:
+        """"point", "line", "arc" or "circle", or None if it isn't there."""
+        try:
+            number = int(thing[1:])
+            if thing[0] == "s":
+                return "point" if any(s.number == number for s in self.spots) else None
+            if thing[0] == "p":
+                return next((p.kind for p in self.pieces if p.number == number), None)
+        except (ValueError, IndexError, TypeError):
+            pass
+        return None
+
+    def summary(self) -> str:
+        made = [p for p in self.pieces if not p.guide]
+        words = [
+            _count([p for p in made if p.kind == kind], kind)
+            for kind in ("line", "arc", "circle")
+            if any(p.kind == kind for p in made)
+        ]
+        if not words:
+            return "guides only" if self.pieces else "empty"
+        return ", ".join(words)
+
+    def size(self, setting):
+        if setting.startswith("rules."):
+            return self.rule(int(setting.split(".")[1])).value
+        return super().size(setting)
+
+    def can_size(self) -> list[str]:
+        return [f"rules.{r.number}.value" for r in self.rules if r.kind in RULE_LIMITS]
+
+    def with_sizes(self, sizes) -> "Sketch":
+        """New sizes for its rules, and every point moved to suit them."""
+        values = {int(setting.split(".")[1]): value for setting, value in sizes.items()}
+        rules = tuple(
+            replace(r, value=float(values[r.number])) if r.number in values else r
+            for r in self.rules
+        )
+        new = replace(self, rules=rules)
+        if new.rules == self.rules:
+            return new
+        _check(new)
+        from datum.solver import solve  # here, so the model can be read without it
+
+        return solve(new).sketch
+
+    def check(self) -> None:
+        if len(self.spots) > MOST_SPOTS or len(self.pieces) > MOST_PIECES:
+            raise DesignError("That's too much for one sketch. Split it into two.")
+        if len(self.rules) > MOST_RULES:
+            raise DesignError("That's too many rules for one sketch.")
+        numbers = [s.number for s in self.spots]
+        if len(set(numbers)) != len(numbers) or min(numbers, default=1) < 1:
+            raise DesignError("Two points of this sketch have the same number.")
+        for spot in self.spots:
+            for value in (spot.x, spot.y):
+                if not (math.isfinite(value) and -BIGGEST <= value <= BIGGEST):
+                    raise DesignError(f"A sketch has to stay within {BIGGEST:g} mm of the middle.")
+        known = set(numbers)
+        numbers = [p.number for p in self.pieces]
+        if len(set(numbers)) != len(numbers) or min(numbers, default=1) < 1:
+            raise DesignError("Two lines of this sketch have the same number.")
+        for piece in self.pieces:
+            if PIECE_SPOTS.get(piece.kind) != len(piece.spots) or not set(piece.spots) <= known:
+                raise DesignError("This sketch is damaged: a line has the wrong points.")
+            if len(set(piece.spots)) != len(piece.spots):
+                raise DesignError("A line in this sketch starts and ends at the same point.")
+            spots = [self.where(n) for n in piece.spots]
+            if piece.kind == "line" and math.dist(*spots) < 0.01:
+                raise DesignError(f"Line {piece.number} is too short to make.")
+            if piece.kind == "circle" and not 0.005 <= piece.radius <= BIGGEST:
+                raise DesignError(f"Circle {piece.number} is too small to make.")
+            if piece.kind == "arc":
+                centre, start, end = spots
+                reach, other = math.dist(centre, start), math.dist(centre, end)
+                if reach < 0.005 or math.dist(start, end) < 0.01:
+                    raise DesignError(f"Arc {piece.number} is too small to make.")
+                if abs(reach - other) > 1e-4 * max(1.0, reach):
+                    raise DesignError("This sketch is damaged: an arc isn't round.")
+        numbers = [r.number for r in self.rules]
+        if len(set(numbers)) != len(numbers) or min(numbers, default=1) < 1:
+            raise DesignError("Two rules of this sketch have the same number.")
+        for rule in self.rules:
+            if rule.kind not in RULES or not fits(rule.kind, rule.things, self):
+                raise DesignError("This sketch is damaged: one of its rules can't be read.")
+            if rule.kind in RULE_LIMITS:
+                low, high = RULE_LIMITS[rule.kind]
+                if not low <= rule.value <= high:
+                    title = RULES[rule.kind][0]
+                    raise DesignError(
+                        f"{title} has to be between {low:g} and {high:g}, not {rule.value:g}."
+                    )
+
+
+def _as(kind) -> str:
+    """What a piece counts as in a rule."""
+    return {"arc": "round", "circle": "round"}.get(kind, kind)
+
+
+def fits(kind, things, sketch) -> bool:
+    """Can this kind of rule be about these things?"""
+    if not isinstance(things, tuple) or kind not in RULES:
+        return False
+    found = tuple(_as(sketch.thing_kind(t)) for t in things)
+    if None in found or "None" in found or len(set(things)) != len(things):
+        return False
+    return found in RULES[kind][1]
+
+
 @dataclass(frozen=True)
 class Pull(_Step):
     kind: ClassVar[str] = "pull"
@@ -565,7 +786,7 @@ def _count(things, word) -> str:
     return f"{len(things)} {word}{'' if len(things) == 1 else 's'}"
 
 
-SKETCHES = (Rectangle, Circle, Slot, Polygon, Outline)
+SKETCHES = (Rectangle, Circle, Slot, Polygon, Outline, Sketch)
 DRAWINGS = (*SKETCHES, GuideLine)
 USES_SKETCH = (Pull, Pocket)
 COPIES = (Repeat, Mirror)
@@ -897,6 +1118,8 @@ class Document:
         for setting, text in new.sums:
             if setting.startswith("corners."):
                 kept = setting.split(".")[1] in left and new.size(setting) == old.size(setting)
+            elif "." in setting:  # a rule of a sketch, which may have gone
+                kept = setting in new.can_size() and new.size(setting) == old.size(setting)
             else:
                 kept = setting not in settings
             if kept:
@@ -992,6 +1215,14 @@ class Document:
         self._set_sizes(changed, steps)
 
     # --- steps ------------------------------------------------------------
+
+    def replace_sketch(self, step_id, sketch) -> None:
+        """A sketch changed in sketch mode. Its name and the face it's on stay."""
+        old = self.step(step_id)
+        new = replace(sketch, id=step_id, name=old.name, off=old.off, on=old.on)
+        new = _work_out_step(new, self.values)
+        _check(new)
+        self._set(new if s.id == step_id else s for s in self.steps)
 
     def delete(self, step_id) -> list:
         """Delete a step and anything that can't exist without it."""
@@ -1155,6 +1386,40 @@ def _read_corner(value):
     return Corner(value["number"], *(size for _, size in sizes))
 
 
+def _read_spot(value):
+    if not isinstance(value, dict) or type(value.get("number")) is not int:
+        return None
+    sizes = [_read_setting(name, float, value.get(name)) for name in ("x", "y")]
+    return Spot(value["number"], *(v for _, v in sizes)) if all(g for g, _ in sizes) else None
+
+
+def _read_piece(value):
+    if not isinstance(value, dict) or type(value.get("number")) is not int:
+        return None
+    spots, kind = value.get("spots"), value.get("kind")
+    good, radius = _read_setting("radius", float, value.get("radius"))
+    if not (good and kind in PIECE_SPOTS and isinstance(spots, list)):
+        return None
+    if not all(type(n) is int for n in spots) or type(value.get("guide")) is not bool:
+        return None
+    return Piece(value["number"], kind, tuple(spots), radius, value["guide"])
+
+
+def _read_rule(value):
+    if not isinstance(value, dict) or type(value.get("number")) is not int:
+        return None
+    things, kind = value.get("things"), value.get("kind")
+    good, size = _read_setting("value", float, value.get("value"))
+    if not (good and isinstance(kind, str) and isinstance(things, list) and len(things) <= 4):
+        return None
+    if not all(isinstance(t, str) and len(t) < 12 for t in things):
+        return None
+    return Rule(value["number"], kind, tuple(things), size)
+
+
+_SKETCH_PARTS = {"spots": _read_spot, "pieces": _read_piece, "rules": _read_rule}
+
+
 def _read_setting(name, kind, value):
     """One setting from a file. Returns (is it good, the value)."""
     if name == "on":
@@ -1169,6 +1434,11 @@ def _read_setting(name, kind, value):
         if not isinstance(value, list) or len(value) > 500:
             return False, None
         found = tuple(_read_corner(v) for v in value)
+        return None not in found, found
+    if name in _SKETCH_PARTS:
+        if not isinstance(value, list) or len(value) > MOST_SPOTS:
+            return False, None
+        found = tuple(_SKETCH_PARTS[name](v) for v in value)
         return None not in found, found
     if name == "sums":
         good = isinstance(value, dict) and all(isinstance(text, str) for text in value.values())

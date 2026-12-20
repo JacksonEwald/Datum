@@ -1,6 +1,6 @@
 # Datum: the plan
 
-*Written 2026-12-16, last updated 2026-12-19 for Datum 0.5.0.*
+*Written 2026-12-16, last updated 2026-12-20 for Datum 0.6.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.5.0** (2026-12-19) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.6.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
@@ -17,7 +17,8 @@
 | 1C | Mouse drawing, repeat and mirror | Done, 0.3.0 |
 | 1D | Step names, switching off, moving, measuring | Done, 0.4.0 |
 | 2A | Named sizes and sums | Done, 0.5.0 |
-| 2B | Sketches with rules | Next, in two releases |
+| 2B part 1 | Sketches with rules | Done, 0.6.0 |
+| 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Next |
 | 2C | Rules that explain themselves, and the L-shaped bracket | Planned |
 | 3 to 5 | Robotics toolbox, assemblies, gears | Planned |
 
@@ -27,7 +28,7 @@
 
 - Stage 1 isn't finished until I've designed my own case with it. See [Next](#next).
 - I haven't printed the case, lid or motor plate in the examples. They're only proven on screen.
-- A sketch is still one shape. Lines don't hold themselves level, equal or touching until 2B.
+- A line can't be held touching a circle or another line yet, and nothing can be symmetrical or centred. That's 2B part 2.
 
 ## The goal
 
@@ -160,11 +161,11 @@ Too big for one build, so it's split into three.
 
 Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json), where the posts and openings now follow the floor.
 
-**2B, sketches with rules: next, not started**
+**2B, sketches with rules: part 1 done in 0.6.0**
 
 One sketch holds a whole shape, and the shape keeps its rules when a size changes. I draw it roughly, add rules and sizes, and drag whatever isn't fixed yet. A closed shape inside another becomes a hole. It's split into two releases, so I can try the new way of drawing before the harder rules go in.
 
-*Part 1, planned as 0.6.0*
+*Part 1: done in 0.6.0*
 
 - A sketch mode: start it on the ground or a flat face, draw, then click Done
 - Several joined outlines in one sketch
@@ -173,14 +174,14 @@ One sketch holds a whole shape, and the shape keeps its rules when a size change
 - Dragging anything that can still move
 - Colours: blue can still move, green is fully fixed, orange repeats another rule, red can't work
 
-Test part: a mounting plate with an uneven outline and two holes, all in one sketch.
+Shown on: the [mounting plate](../examples/mounting-plate.datum.json), one sketch with a cut corner and two holes. Changing its named sizes reshapes it, and the holes stay where they belong.
 
-*Part 2, planned as 0.7.0*
+*Part 2, planned as 0.7.0: next*
 
 - Shape rules: touching, symmetrical, centred
 - Turning an older shape into a smart sketch
 
-The quick shapes stay, and older designs still open. I read through the `planegcs` solver on 2026-12-19. It has a version of every rule here, counts how much can still move, and reports which rules clash. I haven't run it inside Datum yet.
+The quick shapes stay, and older designs still open. The solver is `planegcs`, FreeCAD's sketch solver, and it runs in its own process like the geometry, so a crash in it can't close Datum.
 
 **2C, rules that explain themselves: planned as 0.8.0**
 
@@ -237,8 +238,8 @@ Printed holes usually come out a little small, and every printer is different. I
 | Risk | What I'll do |
 |---|---|
 | **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | **Solved in 1B.** Each face is named by the step that made it and its job in that step, and an edge is where two named faces meet. The names are carried through every cut and round. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
-| **A sketch flipping.** Some rules have two right answers, such as an arc that could bulge either way. | Start the solver from the shape as it is now so it stays near it, and refuse a jump |
-| **Dragging feeling slow** once a sketch has rules | Measure it first in 2B, before building the rest on top |
+| **A sketch flipping.** Some rules have two right answers, such as an arc that could bulge either way. | **Done in 2B:** the solver starts from the shape as it is now, and if a corner or arc would still turn inside out, nothing changes |
+| **Dragging feeling slow** once a sketch has rules | **Measured in 2B:** one solve takes about 0.2 ms, so it keeps up with the mouse |
 | **Rounded edges failing** on tricky shapes | Show which step failed and keep the last good part on screen |
 | **Slow rebuilds** on big parts | Save the result after each step, only redo what changed, and work in the background |
 | **OpenCascade crashing** on awkward shapes, which it really does | The geometry runs in its own process. If it crashes, Datum stays open and names the step |
@@ -275,4 +276,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD.
 
-The next build is 2B part 1, the sketch mode. Named sizes are worth trying first, because its size rules use the same boxes.
+The next build is 2B part 2: touching, symmetrical and centred, and turning older shapes into sketches.

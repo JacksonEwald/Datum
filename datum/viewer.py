@@ -254,6 +254,22 @@ class Viewer(QWidget):
             self._preview.append(point)
         self.view.Redraw()
 
+    def show_sketch(self, groups, marks=()) -> None:
+        """A sketch being edited: groups of (edges, colour, width), and its points as
+        (x, y, z, colour). Drawn in front of the part, so nothing hides it."""
+        self._clear(self._preview)
+        self._preview = []
+        for edges, hex_code, width in groups:
+            self._preview += self._show_lines(edges, hex_code, width, through=True)
+        for *spot, hex_code in marks:
+            point = AIS_Point(Geom_CartesianPoint(*spot))
+            point.SetMarker(Aspect_TypeOfMarker.Aspect_TOM_BALL)
+            point.SetColor(color(hex_code))
+            point.SetZLayer(Graphic3d_ZLayerId_Topmost)
+            self.context.Display(point, 0, -1, False)
+            self._preview.append(point)
+        self.view.Redraw()
+
     def look_at(self, place) -> None:
         """Look straight at a flat face, until `look_back`."""
         camera = self.view.Camera()

@@ -1,5 +1,25 @@
 # What's new in Datum
 
+## 0.6.0
+
+Draw a whole shape as one sketch, and hold it together with rules.
+
+- **Sketch** (press Q). Draw lines, arcs and circles on the ground, or on the face you picked first. Lines join where they meet, and a line that's nearly level or upright is made exactly so.
+- **Holes in one go.** A closed shape inside another becomes a hole, so a plate and its holes can be one sketch. Two shapes side by side make two pieces.
+- **Rules.** Click something in the sketch, Shift+click to add more, and Datum shows only the rules that fit what you picked: horizontal, vertical, parallel, square, equal, joined, length, width, height, distance, diameter, radius, angle, and X or Y position.
+- **Sizes take named sizes and sums**, the same as everywhere else. Change `plate_width` and the sketch reshapes itself.
+- **Drag** anything that isn't held in place, and the rest follows its rules.
+- **Colours show where you are.** Blue can still move, green is fully fixed, orange is a rule that only repeats others, and red is rules that can't all be true. If a change can't work, nothing moves and Datum names the rules involved.
+- **Guide** turns lines into ones that help you draw but never become part of the solid.
+- Click **Done** (or press Enter) to put the sketch in your design as one step. To change it later, click it in the list and use **Change the sketch**, or double-click one of its sizes right there.
+- Undo works inside the sketch too, and one undo afterwards takes the whole sketch back.
+
+Rectangle, Circle and the other quick shapes are still there, and older designs open the same as before. Designs saved in 0.6.0 won't open in older versions.
+
+Try the new [mounting plate](https://github.com/JacksonEwald/Datum/blob/main/examples/mounting-plate.datum.json): change `plate_width` or `hole_gap` in Named sizes.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.6.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.5.0
 
 Give a size a name, and change it once.

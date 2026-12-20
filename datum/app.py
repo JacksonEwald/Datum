@@ -10,7 +10,7 @@ from pathlib import Path
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-from build123d import Edge
+from build123d import Compound, Edge
 from OCP.TopAbs import TopAbs_FACE, TopAbs_VERTEX
 from PySide6.QtCore import QStandardPaths, Qt, QTimer
 from PySide6.QtGui import QAction, QIcon, QKeySequence
@@ -20,19 +20,23 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMainWindow,
+    QFrame,
     QMessageBox,
+    QScrollArea,
+    QStackedWidget,
     QTabWidget,
     QToolTip,
     QWidget,
 )
 
-from datum import __version__
+from datum import __version__, solver
 from datum.build import (
     GROUND,
     Result,
     export_step,
     export_stl,
     flat_shape,
+    guide_sides,
     hole_outlines,
     sketch_sides,
 )
@@ -58,6 +62,7 @@ from datum.model import (
     Rectangle,
     Repeat,
     Round,
+    Sketch,
     Slot,
     in_words,
     left_out,
@@ -67,6 +72,8 @@ from datum.model import (
 from datum.panel import MEASURE_HINT, StepPanel
 from datum.rebuild import Rebuilder
 from datum.sizes_panel import SizesPanel
+from datum.sketch_mode import SketchMode
+from datum.sketch_panel import SketchPanel
 from datum.sketcher import Sketcher
 from datum.updater_ui import Updater
 from datum.viewer import VIEWS, Viewer
@@ -75,7 +82,7 @@ HINT = "Left drag: spin   ·   Right drag: slide   ·   Wheel: zoom   ·   Shift
 MEASURE_KEYS = "Measuring   ·   Click one thing, or two to measure between them   ·   Esc: stop"
 ENDING = ".datum.json"
 Key = QKeySequence.StandardKey
-DRAW = ["rectangle", "circle", "slot", "polygon", "line", "arc", "guide"]
+DRAW = ["sketch", "rectangle", "circle", "slot", "polygon", "line", "arc", "guide"]
 SHAPE = ["pull", "pocket", "holes", "round", "chamfer", "hollow", "repeat", "mirror"]
 
 
@@ -126,7 +133,20 @@ class MainWindow(QMainWindow):
         dock = QDockWidget(self)
         dock.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
         dock.setTitleBarWidget(QWidget())  # the tabs already say what it is
-        dock.setWidget(self.tabs)
+        self.sketch_panel = SketchPanel(self.panel.size_names)
+        self.side = QStackedWidget()
+        self.side.addWidget(self.tabs)
+        # On a small screen the sketch panel scrolls, so it never makes the window taller.
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(self.sketch_panel)
+        for part in (self.sketch_panel, scroll.viewport()):
+            part.setAutoFillBackground(False)  # the same colour as the dock around it
+        self.side.addWidget(scroll)
+        self._sketch_side = scroll
+        dock.setWidget(self.side)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
 
         self.updater = Updater(self)
@@ -134,6 +154,23 @@ class MainWindow(QMainWindow):
         self.sketcher.finished.connect(self.add_drawing)
         self.sketcher.changed.connect(self._show_drawing)
         self.sketcher.says.connect(self._show_size)
+        self.sketch_mode = SketchMode(self.viewer)
+        self.sketch_mode.changed.connect(self._show_sketch_mode)
+        self.sketch_mode.says.connect(self._show_size)
+        self.sketch_mode.finished.connect(self.keep_sketch)
+        self.sketch_mode.cancelled.connect(self._sketch_closed)
+        sp, mode = self.sketch_panel, self.sketch_mode
+        sp.tool_asked.connect(mode.set_tool)
+        sp.guide_asked.connect(mode.toggle_guide)
+        sp.rule_asked.connect(self._add_rule)
+        sp.delete_asked.connect(mode.delete_picked)
+        sp.done_asked.connect(mode.done)
+        sp.cancel_asked.connect(self.cancel_sketch)
+        sp.rules.typed.connect(mode.type_value)
+        sp.rules.chosen.connect(mode.choose_rule)
+        sp.rules.delete_asked.connect(mode.delete_rule)
+        self._sketch_id = None  # the step being changed, or None for a new sketch
+        solver.start()  # its own process, so a crash in it can't close Datum
         self._drawing_on = {}
         self._fine_while_drawing = [self.draw_line, self.draw_arc, self.undo]
         self._fine_while_measuring = [
@@ -183,6 +220,10 @@ class MainWindow(QMainWindow):
             "quit": action("Quit", self.close, "Ctrl+Q"),
             "undo": action("Undo", self.undo, Key.Undo),
             "redo": action("Redo", self.redo, Key.Redo),
+            "sketch": action(
+                "Sketch", self.start_sketch, "Q",
+                f"Draw lines, arcs and circles held together by rules, {where}",
+            ),
             "rectangle": action(
                 "Rectangle", lambda: self.start_drawing(Rectangle), "R", f"Draw a rectangle {where}"
             ),
@@ -313,6 +354,8 @@ class MainWindow(QMainWindow):
             self.size_label.setText(self.size.describe() if self.size else "No solid yet")
 
         a = self.actions_by_name
+        for act in a.values():
+            act.setEnabled(True)  # then switched off below where they can't be used
         a["undo"].setEnabled(self.document.can_undo or self.sketcher.active)
         a["redo"].setEnabled(self.document.can_redo)
         waiting = bool(self.document.waiting_sketches())
@@ -322,6 +365,11 @@ class MainWindow(QMainWindow):
             a[name].setEnabled(part is not None)
         for name in ("export", "export_step"):
             a[name].setEnabled(part is not None and not self.busy)
+        if self.sketch_mode.active:  # only the views, and undo inside the sketch
+            for key, act in a.items():
+                act.setEnabled(key in ("undo", "redo", "quit"))
+            a["sketch"].setChecked(True)
+            a["undo"].setEnabled(self.sketch_mode.edited)
         name = self.path.name.removesuffix(ENDING) if self.path else "New design"
         self.setWindowTitle(f"{name}[*] - Datum {__version__}")
         self.setWindowModified(self.document.changed)
@@ -334,7 +382,14 @@ class MainWindow(QMainWindow):
         if isinstance(step, SKETCHES) and step not in waiting:
             sketches.append(step)
         # One that isn't placed yet shows up when the rebuild finishes.
-        flats = [flat_shape(s, places[s.id]) for s in sketches if s.id in places]
+        flats = []
+        for s in sketches:
+            if s.id not in places or s.id == self._sketch_id and self.sketch_mode.active:
+                continue
+            try:
+                flats.append(flat_shape(s, places[s.id]))
+            except DesignError:  # a sketch that doesn't join up: show its lines
+                flats.append(Compound([edge for _, edge in sketch_sides(s, places[s.id])]))
         if isinstance(step, Holes) and self.result.part is not None:
             if step.on is None or step.id in places:
                 flats += hole_outlines(step, self.result.part, places.get(step.id))
@@ -346,7 +401,10 @@ class MainWindow(QMainWindow):
         for step in self.document.steps:
             if step.id not in places or step.id == self.chosen_id and step.kind != "line":
                 continue
-            if isinstance(step, GuideLine):
+            if isinstance(step, Sketch):
+                if step.id != self._sketch_id or not self.sketch_mode.active:
+                    found += guide_sides(step, places[step.id])
+            elif isinstance(step, GuideLine):
                 ends = (places[step.id].point(*spot) for spot in step.ends())
                 found.append(Edge.make_line(*ends))
             elif getattr(step, "guide", False):
@@ -442,6 +500,74 @@ class MainWindow(QMainWindow):
         spots = find_spots(place, self.document.steps, self.result.places, shape)
         self.viewer.look_at(place)
         self.sketcher.start(step_type, place, spots, curved)
+
+    # --- sketches held together by rules --------------------------------------
+
+    def start_sketch(self, step_id=None) -> None:
+        """A new sketch on the picked face or the ground, or change an existing one."""
+        step = self.document.step(step_id)
+        try:
+            if step is not None:
+                place = self.result.places.get(step.id)
+                if place is None:
+                    raise DesignError("Wait for the part to finish rebuilding, then try again.")
+                on, sketch = {}, step
+            else:
+                on = self._picked_place()
+                place = face_placement(self._picked_faces()[0]) if on else GROUND
+                sketch = Sketch(id=0, on=on.get("on"))
+        except DesignError as error:
+            self._tell(str(error))
+            self._show_design()
+            return
+        self._sketch_id = step_id
+        others = [s for s in self.document.steps if s.id != step_id]
+        shape = self.result.part.wrapped if self.result.part is not None else None
+        spots = find_spots(place, others, self.result.places, shape)
+        self.side.setCurrentWidget(self._sketch_side)
+        self.viewer.look_at(place)
+        self.sketch_mode.start(sketch, place, spots, self.document.values)
+        self.refresh()
+
+    def keep_sketch(self, sketch) -> None:
+        step_id = self._sketch_id
+        try:
+            if not sketch.pieces:
+                if step_id is not None:
+                    raise DesignError("The sketch is empty now. Delete its step instead.")
+            elif step_id is None:
+                fields = {"spots": sketch.spots, "pieces": sketch.pieces, "rules": sketch.rules,
+                          "sums": sketch.sums, "on": sketch.on}
+                self.chosen_id = self.document.add(Sketch, **fields).id
+            else:
+                self.document.replace_sketch(step_id, sketch)
+                self.chosen_id = step_id
+        except DesignError as error:
+            self._tell(str(error))
+        self._sketch_closed()
+
+    def cancel_sketch(self) -> None:
+        if self.sketch_mode.active:
+            self.sketch_mode.cancel()
+
+    def _sketch_closed(self) -> None:
+        self._sketch_id = None
+        self.side.setCurrentWidget(self.tabs)
+        self.hint.setText(HINT)
+        self.actions_by_name["sketch"].setChecked(False)
+        self.refresh()
+
+    def _show_sketch_mode(self) -> None:
+        mode = self.sketch_mode
+        self.sketch_panel.show_mode(mode)
+        self.hint.setText(mode.hint)
+        self.actions_by_name["undo"].setEnabled(mode.edited)
+        self.actions_by_name["redo"].setEnabled(bool(mode._redo))
+
+    def _add_rule(self, kind) -> None:
+        self.sketch_mode.add_rule(kind)
+        if self.sketch_mode.chosen_rule is not None and not self.sketch_mode.message:
+            self.sketch_panel.rules.edit_size(self.sketch_mode.chosen_rule)
 
     def draw_line(self) -> None:
         self._draw_side(curved=False)
@@ -580,6 +706,9 @@ class MainWindow(QMainWindow):
     def repick(self, step_id) -> None:
         """Make a step use what's picked now."""
         step = self.document.step(step_id)
+        if isinstance(step, Sketch):
+            self.start_sketch(step_id)
+            return
         try:
             if isinstance(step, EDGE_STEPS):
                 settings = {"edges": self._picked_edges()}
@@ -691,6 +820,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Deleted {names}. Undo brings it back.", 5000)
 
     def undo(self) -> None:
+        if self.sketch_mode.active:
+            self.sketch_mode.undo()
+            return
         if self.sketcher.active:
             self.sketcher.take_back()
             return
@@ -698,6 +830,9 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def redo(self) -> None:
+        if self.sketch_mode.active:
+            self.sketch_mode.redo()
+            return
         self.document.redo()
         self.refresh()
 
@@ -718,6 +853,12 @@ class MainWindow(QMainWindow):
 
     def _ok_to_leave(self) -> bool:
         """Offer to save first. False means stay here."""
+        if self.sketch_mode.active:
+            if self.sketch_mode.edited and QMessageBox.question(
+                self, "Datum", "You're still drawing a sketch. Leave without keeping it?"
+            ) != QMessageBox.StandardButton.Yes:
+                return False
+            self.cancel_sketch()
         if not self.document.changed:
             return True
         Button = QMessageBox.StandardButton
@@ -834,6 +975,7 @@ class MainWindow(QMainWindow):
         if self._ok_to_leave():
             self.updater.stop()
             self.rebuilder.stop()
+            solver.stop()
             event.accept()
         else:
             event.ignore()

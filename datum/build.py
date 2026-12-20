@@ -6,13 +6,14 @@ import struct
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 
-from build123d import Edge, Face, Location, Part, Plane, Vector, Wire
+from build123d import Compound, Edge, Face, Location, Part, Plane, Vector, Wire
 from build123d import export_step as write_step
 from build123d.topology import downcast
 from OCP.BRep import BRep_Builder
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepClass import BRepClass_FaceClassifier
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFillet
@@ -26,7 +27,7 @@ from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Intersection
 from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Lin, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_IN, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_SOLID
 from OCP.TopoDS import TopoDS_Compound
 
 from datum.geometry import Placement, bounds, face_placement
@@ -46,6 +47,7 @@ from datum.model import (
     Rectangle,
     Repeat,
     Round,
+    Sketch,
     usable,
 )
 from datum.naming import Body, follow, sub_shapes
@@ -81,6 +83,8 @@ class Measurements:
 
 def flat_shape(sketch, place=GROUND):
     """The sketch as a flat face, where it was drawn."""
+    if isinstance(sketch, Sketch):
+        return _sketch_faces(sketch, place)
     sides = [edge for _, edge in sketch_sides(sketch, place)]
     if isinstance(sketch, Outline):
         _must_not_cross(sides)
@@ -92,6 +96,10 @@ def sketch_sides(sketch, place=GROUND) -> list:
     if isinstance(sketch, Circle):
         flat = Plane(origin=place.point(sketch.x, sketch.y), x_dir=place.across, z_dir=place.out)
         return [("side", Edge.make_circle(sketch.diameter / 2, flat))]
+    if isinstance(sketch, Sketch):
+        return [
+            (f"side-{p.number}", _piece_edge(sketch, p, place)) for p in sketch.pieces if not p.guide
+        ]
     if isinstance(sketch, Outline):
         return [
             (f"side-{number}", _side(place, start, middle, end, corner.arc != 0))
@@ -122,6 +130,117 @@ def _side(place, start, middle, end, curved) -> Edge:
     if curved:
         return Edge.make_three_point_arc(*(place.point(*spot) for spot in (start, middle, end)))
     return Edge.make_line(place.point(*start), place.point(*end))
+
+
+def guide_sides(sketch, place=GROUND) -> list:
+    """The guide lines of a sketch, which never become part of the solid."""
+    return [_piece_edge(sketch, p, place) for p in sketch.pieces if p.guide]
+
+
+def _piece_edge(sketch, piece, place) -> Edge:
+    spots = [sketch.where(n) for n in piece.spots]
+    if piece.kind == "line":
+        return _side(place, spots[0], None, spots[1], False)
+    if piece.kind == "circle":
+        flat = Plane(origin=place.point(*spots[0]), x_dir=place.across, z_dir=place.out)
+        return Edge.make_circle(piece.radius, flat)
+    (cx, cy), start, end = spots
+    first = math.atan2(start[1] - cy, start[0] - cx)
+    last = math.atan2(end[1] - cy, end[0] - cx)
+    while last <= first:
+        last += 2 * math.pi  # arcs go anticlockwise, from start to end
+    halfway, reach = (first + last) / 2, math.dist((cx, cy), start)
+    middle = (cx + reach * math.cos(halfway), cy + reach * math.sin(halfway))
+    return _side(place, start, middle, end, True)
+
+
+def sketch_loops(sketch) -> list[list]:
+    """The pieces of each closed shape, in order round it. Guides aren't part of any.
+
+    Says what's wrong if a line is left open or three meet at one point.
+    """
+    joined = {}  # a point that's joined to another by a rule counts as that one
+
+    def same(n):
+        while n in joined:
+            n = joined[n]
+        return n
+
+    for rule in sketch.rules:
+        if rule.kind == "joined" and all(t[0] == "s" for t in rule.things):
+            a, b = (same(int(t[1:])) for t in rule.things)
+            if a != b:
+                joined[b] = a
+    loops, ends = [], {}
+    for piece in sketch.pieces:
+        if piece.guide:
+            continue
+        if piece.kind == "circle":
+            loops.append([piece])
+            continue
+        for n in piece.spots[-2:]:  # an arc's centre isn't one of its ends
+            ends.setdefault(same(n), []).append(piece)
+    for point, there in ends.items():
+        x, y = sketch.where(point)
+        if len(there) == 1:
+            raise DesignError(
+                f"{there[0].kind.capitalize()} {there[0].number} has an open end at {x:g}, {y:g}. "
+                "Join it to another line, or make it a guide."
+            )
+        if len(there) > 2:
+            raise DesignError(
+                f"{len(there)} lines meet at {x:g}, {y:g}. A shape's corners join two lines each."
+            )
+    left = {p.number: p for there in ends.values() for p in there}
+    while left:
+        first = next(iter(left.values()))
+        loop, piece, point = [], first, same(first.spots[-2])
+        while True:
+            loop.append(left.pop(piece.number))
+            point = next(same(n) for n in piece.spots[-2:] if same(n) != point)
+            piece = next((p for p in ends[point] if p.number != piece.number), None)
+            if piece is None or piece.number not in left:
+                break
+        loops.append(loop)
+    return loops
+
+
+def _sketch_faces(sketch, place):
+    """Each closed shape as a face, with the shapes inside it as holes."""
+    loops = sketch_loops(sketch)
+    if not loops:
+        raise DesignError("This sketch has no closed shape to use. Draw one that joins up.")
+    wires = []
+    for loop in loops:
+        edges = [_piece_edge(sketch, p, place) for p in loop]
+        if len(edges) > 1:
+            _must_not_cross(edges)
+        try:
+            wires.append(Wire(edges))
+        except Exception:
+            raise DesignError("One of this sketch's shapes doesn't join up.") from None
+    faces = [Face(wire) for wire in wires]
+    for i, one in enumerate(wires):
+        for other in wires[i + 1:]:
+            if BRepExtrema_DistShapeShape(one.wrapped, other.wrapped).Value() < 1e-6:
+                raise DesignError("Two shapes in this sketch touch or cross. Move one of them.")
+    # A shape inside an odd number of others is a hole.
+    inside = [
+        [j for j, face in enumerate(faces) if j != i and _contains(face, wires[i])]
+        for i in range(len(wires))
+    ]
+    made = []
+    for i, face in enumerate(faces):
+        if len(inside[i]) % 2:
+            continue
+        holes = [wires[j] for j in range(len(wires)) if i in inside[j] and len(inside[j]) == len(inside[i]) + 1]
+        made.append(Face(wires[i], holes) if holes else face)
+    return made[0] if len(made) == 1 else Compound(made)
+
+
+def _contains(face, wire) -> bool:
+    point = wire.edges()[0] @ 0.5
+    return BRepClass_FaceClassifier(face.wrapped, gp_Pnt(point.X, point.Y, point.Z), 1e-7).State() == TopAbs_IN
 
 
 def _must_not_cross(sides) -> None:
@@ -178,8 +297,9 @@ def _prism(sketch, place, direction, length, name) -> Body:
     flat = flat_shape(sketch, place).wrapped
     maker = BRepPrimAPI_MakePrism(flat, gp_Vec(*(d * length for d in direction)))
     made = Body(maker.Shape())
-    made.add_names(maker.FirstShape(), [name("start")])
-    made.add_names(maker.LastShape(), [name("end")])
+    for face in sub_shapes(flat, TopAbs_FACE):  # a sketch can have several shapes
+        made.add_names(maker.FirstShape(face), [name("start")])
+        made.add_names(maker.LastShape(face), [name("end")])
     middles = [(side, edge @ 0.5) for side, edge in sketch_sides(sketch, place)]
     for shape in sub_shapes(flat, TopAbs_EDGE):
         middle = Edge(shape) @ 0.5
@@ -312,7 +432,7 @@ def _first_wall(body, sketch, place) -> float | None:
 
 
 def _middle_of(sketch, place) -> tuple:
-    if isinstance(sketch, Outline):
+    if isinstance(sketch, (Outline, Sketch)):
         centre = flat_shape(sketch, place).center()
         return centre.X, centre.Y, centre.Z
     return place.point(sketch.x, sketch.y)
@@ -446,6 +566,8 @@ def _use(body, step, earlier, places, copies):
         return _drill(body, step, [(places[step.id].moved(c.change), c) for c in copies])
     sketch = _find(earlier, step.sketch)
     if sketch.guide:
+        if isinstance(sketch, Sketch):
+            raise DesignError("Its sketch only has guide lines. Draw a shape that joins up.")
         raise DesignError("Its drawing is only a guide. Untick \"Guide only\" on it first.")
     where = [(places[sketch.id].moved(c.change), c) for c in copies]
     return (_pull if isinstance(step, Pull) else _pocket)(body, step, sketch, where)
@@ -568,7 +690,7 @@ def _do(state, step, earlier) -> _State:
     except DesignError as error:
         raise DesignError(f"{error} {PICK_AGAIN}") from None
 
-    if isinstance(step, Outline):
+    if isinstance(step, Outline) or isinstance(step, Sketch) and not step.guide:
         flat_shape(step, places[step.id])  # says so now if it crosses itself
     if isinstance(step, Holes) and body is None:
         _drill(None, step, [])

@@ -12,7 +12,7 @@ from build123d import Edge, GeomType
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.TopAbs import TopAbs_EDGE
 
-from datum.build import sketch_sides
+from datum.build import guide_sides, sketch_sides
 from datum.model import (
     BIGGEST,
     Circle,
@@ -21,6 +21,7 @@ from datum.model import (
     Outline,
     Polygon,
     Rectangle,
+    Sketch,
     Slot,
 )
 from datum.naming import sub_shapes
@@ -67,7 +68,10 @@ def find_spots(place, steps, places, shape=None) -> list[Spot]:
             edges.append(_line(place, step))
         elif hasattr(step, "guide"):
             edges += [edge for _, edge in sketch_sides(step, where)]
-            if not isinstance(step, Outline):
+            if isinstance(step, Sketch):
+                edges += guide_sides(step, where)
+                spots += [Spot(*point, "point") for point in ((spot.x, spot.y) for spot in step.spots)]
+            elif not isinstance(step, Outline):
                 spots.append(Spot(*place.position(where.point(step.x, step.y)), "centre"))
     if shape is not None:
         edges += [edge for edge in map(Edge, sub_shapes(shape, TopAbs_EDGE)) if _on(edge, place)]

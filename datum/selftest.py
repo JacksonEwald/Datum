@@ -781,6 +781,210 @@ def _name_sizes(tools) -> None:
     window.tabs.setCurrentWidget(panel)
 
 
+def _smart_sketch(tools) -> None:
+    """The stage 2B test part: a mounting plate with a cut corner and two holes, drawn
+    with the mouse as one sketch and held together by rules and named sizes."""
+    window, viewer, out, app = tools["window"], tools["viewer"], tools["out"], tools["app"]
+    press, check, settle, picture = tools["press"], tools["check"], tools["settle"], tools["picture"]
+    click, drag, key, pixel = tools["click"], tools["drag"], tools["key"], tools["pixel"]
+    pick_step = tools["pick_step"]
+    mode, side = window.sketch_mode, window.sketch_panel
+
+    def at(x, y):
+        return pixel(mode.place, x, y)
+
+    def spot(x, y):
+        """The sketch's point nearest to here."""
+        return min(mode.sketch.spots, key=lambda s: math.dist((s.x, s.y), (x, y)))
+
+    def type_rule(number, text):
+        """Double-click a rule's size in the table, type, Enter."""
+        table = side.rules
+        row = [r.number for r in mode.sketch.rules].index(number)
+        open_ = [e for e in table.viewport().findChildren(QLineEdit) if e.isVisible()]
+        if not open_:  # the box a new rule opens is already there to type in
+            table.scrollToItem(table.item(row, 1))
+            spot_ = table.visualItemRect(table.item(row, 1)).center()
+            QTest.mouseClick(table.viewport(), LEFT, pos=spot_)
+            QTest.mouseDClick(table.viewport(), LEFT, pos=spot_)
+            settle()
+            open_ = [e for e in table.viewport().findChildren(QLineEdit) if e.isVisible()]
+        editor = open_[0]
+        editor.selectAll()
+        QTest.keyClicks(editor, text)
+        QTest.keyClick(editor, Qt.Key.Key_Return)
+        settle()
+
+    def rule(kind, *where, text=None):
+        """Click the things (Shift for more), press the rule's button, type its size."""
+        key(Qt.Key.Key_Escape)  # no tool: clicking picks
+        for number, (x, y) in enumerate(where):
+            click(at(x, y), more=number > 0)
+        before = len(mode.sketch.rules)
+        side.rule_buttons[kind].click()
+        settle()
+        added = len(mode.sketch.rules) > before
+        if added and text is not None:
+            type_rule(mode.sketch.rules[-1].number, text)
+        return added
+
+    window._use(Document(), None)
+    settle()
+    for text in ("plate_width = 80", "plate_height = 50", "corner = 20", "hole = 8",
+                 "hole_gap = 40"):
+        name, _, size = text.partition("=")
+        window.document.add_size(name.strip(), size.strip())
+    window.refresh()
+    settle()
+
+    press("sketch")
+    check("Sketch opens sketch mode, ready to draw lines",
+          mode.active and mode.tool == "line" and side.isVisible())
+    outline = [(-40, -25), (40, -25), (40, 5), (20, 25), (-40, 25), (-40, -25)]
+    for x, y in outline:
+        click(at(x, y))
+    key(Qt.Key.Key_C)
+    for x, y in ((-20, 0), (20, 0)):
+        click(at(x, y))
+        click(at(x + 4, y))
+    sketch = mode.sketch
+    lines = [p for p in sketch.pieces if p.kind == "line"]
+    circles = [p for p in sketch.pieces if p.kind == "circle"]
+    check("draws five joined lines and two circles", len(lines) == 5 and len(circles) == 2
+          and len(sketch.spots) == 7, sketch.summary())
+    level = sorted(r.kind for r in sketch.rules)
+    check("level and upright lines are kept that way",
+          level == ["horizontal", "horizontal", "vertical", "vertical"], ", ".join(level))
+    check("a new sketch can still move", mode.solved.free > 0, side.status.text())
+    picture("19-sketch-drawn")
+
+    # Drag the right side's top corner up: the side stays upright.
+    key(Qt.Key.Key_Escape)
+    drag(at(40, 5), at(40, 12))
+    moved, below = spot(40, 12), spot(40, -25)
+    check("dragging a corner moves it, and the rules still hold",
+          abs(moved.y - 12) < 0.5 and abs(moved.x - below.x) < 1e-6, f"{moved.x:g}, {moved.y:g}")
+    press("undo")
+    check("undo while sketching takes back the drag", abs(spot(40, 5).y - 5) < 1e-6)
+
+    rule("x", (-40, -25), text="-plate_width / 2")
+    rule("y", (-40, -25), text="-plate_height / 2")
+    rule("length", (0, -25), text="plate_width")
+    rule("length", (-40, 0), text="plate_height")
+    rule("length", (40, -10), text="plate_height - corner")
+    rule("length", (-10, 25), text="plate_width - corner")
+    rule("diameter", (-16, 0), text="hole")
+    rule("equal", (-16, 0), (24, 0))
+    rule("x", (-20, 0), text="-hole_gap / 2")
+    rule("y", (-20, 0), text="0")
+    rule("width", (-16, 0), (24, 0), text="hole_gap")
+    added = rule("y", (24, 0), text="0")
+    check("rules with sizes take named sizes and sums", added and mode.sketch.sums and not mode.message,
+          mode.message or f"{len(mode.sketch.sums)} sums")
+    text = side.status.text()
+    check("the sketch says when it's fully fixed", mode.solved.free == 0 and "Fully fixed" in text, text)
+    picture("20-sketch-fixed")
+
+    rule("length", (30, 15))  # the cut corner's length is already set by the others
+    extra = mode.solved.extra
+    check("a rule that repeats others is shown as one", len(extra) == 1, side.status.text())
+    number = mode.sketch.rules[-1].number
+    before = mode.sketch
+    type_rule(number, "50")
+    check("a size the other rules won't allow changes nothing, and says why",
+          mode.sketch == before and number in mode.clash and "can't all be true" in mode.message,
+          mode.message)
+    picture("21-sketch-clash")
+    side.rules.selectRow(len(mode.sketch.rules) - 1)
+    QTest.keyClick(side.rules, Qt.Key.Key_Delete)
+    settle()
+    check("a rule can be deleted from the list", len(mode.sketch.rules) == 16 and not mode.solved.extra,
+          f"{len(mode.sketch.rules)} rules")
+
+    key(Qt.Key.Key_Return)
+    check("Done puts it in the design as one step",
+          not mode.active and len(window.document.steps) == 1
+          and window.document.steps[0].kind == "sketch")
+    press("pull")
+    window.panel.boxes["height"].setFocus()
+    tools["type_in"]("height", "5")
+
+    def volume(width, height, corner, hole):
+        return (width * height - corner * corner / 2 - 2 * math.pi * hole * hole / 4) * 5
+
+    viewer.set_view("Home")
+    picture("22-mounting-plate")
+    made = window.result.part.volume
+    check("the plate's volume matches the sum by hand", abs(made - volume(80, 50, 20, 8)) < 0.01,
+          f"{made:.2f} mm³")
+
+    def centres():
+        sketch = window.document.steps[0]
+        return sorted(sketch.where(p.spots[0]) for p in sketch.pieces if p.kind == "circle")
+
+    window.change_size("plate_width", "100")
+    window.change_size("plate_height", "60")
+    settle()
+    picture("23-plate-changed")
+    made = window.result.part.volume
+    size = window.size_label.text()
+    check("changing named sizes reshapes the sketch", size.startswith("100 × 60 × 5 mm")
+          and abs(made - volume(100, 60, 20, 8)) < 0.01, f"{size}, {made:.2f} mm³")
+    check("the holes stay where they belong", centres() == [(-20.0, 0.0), (20.0, 0.0)], centres())
+    window.change_size("hole_gap", "60")
+    settle()
+    check("and move when their own size changes", centres() == [(-30.0, 0.0), (30.0, 0.0)], centres())
+
+    pick_step(0)
+    picture("24-sketch-step")
+    check("leaving sketch mode brings the other tools back",
+          all(window.actions_by_name[n].isEnabled() for n in ("sketch", "rectangle", "line", "holes")))
+    table = window.panel.boxes["rules"]
+    row = next(n for n, r in enumerate(r for r in window.document.steps[0].rules
+                                        if r.kind in ("length", "x", "y", "width", "diameter"))
+               if r.kind == "diameter")
+    table.scrollToItem(table.item(row, 1))
+    rect = table.visualItemRect(table.item(row, 1)).center()
+    QTest.mouseClick(table.viewport(), LEFT, pos=rect)
+    QTest.mouseDClick(table.viewport(), LEFT, pos=rect)
+    editor = table.viewport().findChild(QLineEdit)
+    editor.selectAll()
+    QTest.keyClicks(editor, "6")
+    QTest.keyClick(editor, Qt.Key.Key_Return)
+    settle()
+    made = window.result.part.volume
+    check("a sketch's sizes can be changed from the step list",
+          abs(made - volume(100, 60, 20, 6)) < 0.01, f"{made:.2f} mm³")
+    press("undo")
+
+    window.panel.repick_button.click()
+    settle()
+    check("Change the sketch opens it again", mode.active and len(mode.sketch.pieces) == 7)
+    key(Qt.Key.Key_L)
+    for x, y in ((-30, 20), (-10, 20), (-20, 28)):
+        click(at(x, y))
+    key(Qt.Key.Key_Escape)
+    window.sketch_panel.done_asked.emit()
+    settle()
+    check("a line left open can't be put in, and says where",
+          mode.active and "open end" in mode.message, mode.message)
+    press("undo")
+    press("undo")
+    window.sketch_panel.cancel_asked.emit()
+    settle()
+    check("Cancel leaves the design as it was",
+          not mode.active and len(window.document.steps[0].pieces) == 7)
+
+    path = out / "mounting-plate.datum.json"
+    steps = window.document.steps
+    check("saves the sketch", window.save_to(path))
+    window._use(Document(), None)
+    check("and opens it again the same", window.open_from(path) and window.document.steps == steps)
+    settle()
+    made = window.result.part.volume
+    check("and makes the same part", abs(made - volume(100, 60, 20, 8)) < 0.01, f"{made:.2f} mm³")
+
+
 def run(app, window, folder) -> int:
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -834,7 +1038,7 @@ def run(app, window, folder) -> int:
 
     def picture(name):
         settle()
-        widths.add(window.tabs.width())
+        widths.add(window.side.width())
         shot = window.screen().grabWindow(window.winId())
         shot.save(str(out / f"{name}.png"))
         image = shot.toImage()
@@ -1079,6 +1283,7 @@ def run(app, window, folder) -> int:
         _make_motor_plate(locals())
         _finish_case(locals())
         _name_sizes(locals())
+        _smart_sketch(locals())
         check("the side panel keeps its width", max(widths) - min(widths) <= 10,
               f"{min(widths)} to {max(widths)} of {window.width()}")
         check("no bits of old text are left behind", not messy, ", ".join(messy))

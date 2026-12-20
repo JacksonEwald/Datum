@@ -4,6 +4,46 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 2B part 1: sketches with rules
+
+*2026-12-20 · [Datum 0.6.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.6.0)*
+
+![A mounting plate sketch, green because its rules fix every line, beside its list of rules](log/2b-sketch.png)
+
+**What works now**
+
+A sketch can hold a whole shape: lines, arcs and circles, with holes inside it. I click out the outline, and lines that are nearly level or upright are made exactly so. Then I pick things and add rules: horizontal, vertical, parallel, square, equal, joined, length, width, height, distance, diameter, radius, angle, and X or Y. Datum only offers the rules that fit what's picked. Anything that isn't held in place can be dragged, and the rest follows its rules.
+
+The colours say where the sketch stands. Blue can still move, green is fully fixed, orange is a rule that only repeats others, and red is rules that can't all be true.
+
+![Rules that fight: the sketch stays as it was, and the rules involved turn red](log/2b-clash.png)
+
+The test part is a [mounting plate](../examples/mounting-plate.datum.json) with a cut corner and two holes, all one sketch. Its sizes are named, so changing `plate_width` or `hole_gap` reshapes the plate, and the holes stay where they belong. A simulated mouse and keyboard draw it from nothing, fix it with 12 rules, pull it 5 mm, change its sizes and check the volume against the sum by hand.
+
+![The plate after plate_width went from 80 to 100 and plate_height from 50 to 60](log/2b-plate-changed.png)
+
+**How it works**
+
+The solving is done by planegcs, FreeCAD's sketch solver. It's C++, so like the geometry it runs in its own process: if it crashes, Datum stays open and nothing changes. A sketch keeps where its points ended up, so building the solid never needs the solver. One solve takes about 0.2 ms, which keeps up with dragging.
+
+Some rules have two right answers, such as an arc that could bulge either way. The solver always starts from the shape as it is, and if a corner would still turn inside out, Datum refuses the change.
+
+**What went wrong**
+
+- **A rule that only repeated the others showed up as a clash.** A new rule took today's size rounded to 4 decimal places, which was a hair off the real one. It keeps the exact size now.
+- **The angle rule measured the wrong angle.** It went by the way each line was drawn, so a 60° corner read as 120°. Where two lines meet, it now measures the angle inside the corner.
+- **On a small screen at 125%, the window stopped fitting.** The sketch panel is tall, and it made the whole window taller than the screen. The other checks caught it. The sketch panel scrolls now.
+- **The buttons came back greyed out.** Sketch mode turns off the other tools, and leaving it didn't turn them back on. I saw it in a screenshot, and a check covers it now.
+- **The side panel got wider again,** for the same reason as in 2A: the sketch panel's buttons asked for room. They share out the width now.
+
+**What's missing**
+
+- Lines can't be held touching a circle, and nothing can be symmetrical or centred yet.
+- An older Rectangle or Outline can't be turned into a sketch yet.
+- When rules fight, Datum names them, but it doesn't suggest which one to remove. That's 2C.
+
+**Next: 2B part 2.** Touching, symmetrical and centred, and turning older shapes into sketches.
+
 ## 2A: named sizes
 
 *2026-12-19 · [Datum 0.5.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.5.0)*
@@ -37,7 +77,7 @@ Each step keeps the sum and the answer. Only the answer goes to the geometry, so
 - Two sizes that only work together have to be changed in the right order. If the first change breaks a step on its own, Datum refuses it.
 - Each design has its own sizes. The case and its lid both have a `wall_thickness`, and I have to change it in both.
 
-**Next: 2B, sketches with rules.** Several outlines in one sketch, held together by rules such as parallel, equal and touching.
+**Next: 2B, sketches with rules.**
 
 ## 1D: history and measuring
 
