@@ -663,6 +663,7 @@ def _name_sizes(tools) -> None:
     ):
         pick_step(number - 1)
         type_in(setting, text)
+        tools["widths"].add(window.tabs.width())
     tied = sum(len(s.sums) for s in window.document.steps)
     check("size boxes take names and sums", tied == 18 and panel.wrong.isHidden(), str(tied))
     check("the part didn't change or rebuild", window.result.part is part)
@@ -828,11 +829,31 @@ def run(app, window, folder) -> int:
         detail = ", ".join(str(detail).splitlines())
         lines.append(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}".rstrip())
 
+    messy = []  # pictures with bits of old text left in the side panel
+    widths = set()  # of the side panel, which shouldn't change with what it says
+
     def picture(name):
         settle()
+        widths.add(window.tabs.width())
         shot = window.screen().grabWindow(window.winId())
         shot.save(str(out / f"{name}.png"))
         image = shot.toImage()
+        # Nothing belongs below the last button, so it should all be one colour there.
+        button = window.panel.delete_button
+        if button.isVisible():
+            ratio = image.width() / window.width()
+            edge = button.mapTo(window, QPoint(0, button.height()))
+            area = button.visibleRegion().boundingRect()
+            bottom = window.panel.mapTo(window, QPoint(0, window.panel.height())).y()
+            if area.height() == button.height():
+                colours = {
+                    image.pixelColor(x, y).name()
+                    for y in range(round((edge.y() + 6) * ratio), round((bottom - 3) * ratio))
+                    for x in range(round((edge.x() + 4) * ratio),
+                                   round((edge.x() + button.width() - 4) * ratio))
+                }
+                if len(colours) > 1:
+                    messy.append(name)
         # Look just inside each corner of the 3D view: pure black means it isn't drawn there.
         ratio = image.width() / window.width()
         place = viewer.mapTo(window, QPoint(0, 0))
@@ -1058,6 +1079,9 @@ def run(app, window, folder) -> int:
         _make_motor_plate(locals())
         _finish_case(locals())
         _name_sizes(locals())
+        check("the side panel keeps its width", max(widths) - min(widths) <= 10,
+              f"{min(widths)} to {max(widths)} of {window.width()}")
+        check("no bits of old text are left behind", not messy, ", ".join(messy))
     except Exception:
         failed += 1
         lines.append("FAIL  crashed\n" + traceback.format_exc())

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QCompleter,
     QHeaderView,
     QLineEdit,
+    QSizePolicy,
     QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
@@ -24,6 +25,15 @@ def short(value) -> str:
     """A number as short as it can be, to a thousandth of a millimetre."""
     text = f"{value:.3f}".rstrip("0").rstrip(".")
     return "0" if text == "-0" else text
+
+
+def wrap(label) -> None:
+    """Fold the text to fit the panel, so a long message never makes the panel wider."""
+    label.setTextFormat(Qt.TextFormat.PlainText)  # shown as typed, never read as formatting
+    label.setWordWrap(True)
+    policy = label.sizePolicy()
+    policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+    label.setSizePolicy(policy)
 
 
 # --- offering the named sizes while typing -----------------------------------

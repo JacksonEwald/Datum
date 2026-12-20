@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from datum.model import in_words
-from datum.size_box import WRONG, SumEditor, offer_names, short, sum_cell
+from datum.size_box import WRONG, SumEditor, offer_names, short, sum_cell, wrap
 from datum.sums import names_in
 
 HINT = (
@@ -64,8 +64,7 @@ class SizesPanel(QWidget):
 
         self.wrong, self.problem, self.about = QLabel(), QLabel(), QLabel()
         for label in (self.wrong, self.problem, self.about):
-            label.setWordWrap(True)
-            label.setTextFormat(Qt.TextFormat.PlainText)
+            wrap(label)
         self.wrong.setStyleSheet(f"color: {WRONG}")
         self.problem.setStyleSheet(f"color: {WRONG}")
         self.wrong.hide()

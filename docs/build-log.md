@@ -29,6 +29,7 @@ Each step keeps the sum and the answer. Only the answer goes to the geometry, so
 **What went wrong**
 
 - **Picking a suggested name did nothing.** The box showed the full name but still used the half I had typed. The window check caught it.
+- **The side panel grew over the 3D view.** A long message on the Named sizes tab stretched the panel to more than half of the window on a small Windows screen. All the checks had passed, and I saw it in a screenshot. Text folds to fit now, and a check makes sure the panel keeps its width.
 - **Long sums were cut off in the list.** Every check passed and I only saw it in the screenshot. The picked size shows its whole sum under the list now.
 
 **What's missing**

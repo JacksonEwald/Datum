@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from datum.model import LONGEST_NAME
-from datum.size_box import CornerTable, SizeBox, names_model
+from datum.size_box import CornerTable, SizeBox, names_model, wrap
 
 MEASURE_HINT = (
     "Click a corner, edge or face. Then click another to measure between them, "
@@ -345,6 +345,8 @@ class _Details(QScrollArea):
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.setWidgetResizable(True)
         self.setWidget(inside)
+        for part in (inside, self.viewport()):
+            part.setAutoFillBackground(False)  # the same colour as the tab around it
         inside.installEventFilter(self)
 
     def sizeHint(self):
@@ -359,6 +361,11 @@ class _Details(QScrollArea):
         if event.type() == QEvent.Type.LayoutRequest:
             self.updateGeometry()
         return super().eventFilter(watched, event)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # At 125% scaling, a sliver of the old text stays behind along the edge.
+        self.parentWidget().update()
 
 
 class StepPanel(QWidget):
@@ -383,7 +390,6 @@ class StepPanel(QWidget):
         self.list.renamed.connect(lambda step_id, name: self.edited.emit(step_id, "name", name))
         self.list.switched.connect(lambda step_id, on: self.edited.emit(step_id, "off", not on))
         self.measured = QLabel()
-        self.measured.setWordWrap(True)
         self.measured.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.measured.setStyleSheet(
             "background: #24303d; color: #ffffff; border-radius: 4px; padding: 8px"
@@ -393,13 +399,9 @@ class StepPanel(QWidget):
         self.title.setStyleSheet("font-weight: bold")
         self.form = QFormLayout()
         self.problem = QLabel()
-        self.problem.setWordWrap(True)
         self.missing = QLabel()
-        self.missing.setWordWrap(True)
         self.used = QLabel()
-        self.used.setWordWrap(True)
         self.wrong = QLabel()  # why the size just typed can't be used
-        self.wrong.setWordWrap(True)
         self.wrong.hide()
         self.repick_button = QPushButton()
         self.repick_button.clicked.connect(lambda: self.repick_asked.emit(self._step.id))
@@ -410,11 +412,10 @@ class StepPanel(QWidget):
         details = QVBoxLayout(inside)
         details.setContentsMargins(0, 0, 0, 0)
         layout = QVBoxLayout(self)
-        # A step's name is shown as typed, never read as formatting.
         for label in (
             self.title, self.problem, self.missing, self.used, self.measured, self.wrong
         ):
-            label.setTextFormat(Qt.TextFormat.PlainText)
+            wrap(label)
         self.problem.setStyleSheet(f"color: {PROBLEM}")
         self.wrong.setStyleSheet(f"color: {PROBLEM}")
         layout.addWidget(self.measured)
