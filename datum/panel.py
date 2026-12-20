@@ -1,7 +1,5 @@
 """The right-hand side: the list of steps, and the sizes of the chosen one."""
 
-import math
-from dataclasses import replace
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPalette, QShortcut
@@ -9,10 +7,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFormLayout,
     QFrame,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -21,15 +17,13 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSpinBox,
     QStyledItemDelegate,
-    QTableWidget,
-    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
 from datum.model import LONGEST_NAME
+from datum.size_box import CornerTable, SizeBox, names_model
 
 MEASURE_HINT = (
     "Click a corner, edge or face. Then click another to measure between them, "
@@ -154,62 +148,6 @@ for _form in ("rectangle", "circle", "slot", "polygon", "outline"):
     FORMS[_form].append(("guide", "Guide only"))
 
 
-def _is_undo_key(event) -> bool:
-    return event.type() == QEvent.Type.ShortcutOverride and (
-        event.matches(QKeySequence.StandardKey.Undo)
-        or event.matches(QKeySequence.StandardKey.Redo)
-    )
-
-
-class _Careful:
-    """Number box manners: no accidental changes, and Ctrl+Z always undoes the design."""
-
-    def _behave(self):
-        self.setKeyboardTracking(False)  # wait for Enter or Tab, not every digit
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.lineEdit().installEventFilter(self)
-
-    def wheelEvent(self, event):
-        if self.hasFocus():
-            super().wheelEvent(event)
-        else:
-            event.ignore()
-
-    # Both the box and the text inside it try to keep Ctrl+Z for themselves.
-    def eventFilter(self, watched, event):
-        if _is_undo_key(event):
-            event.ignore()
-            return True
-        return super().eventFilter(watched, event)
-
-    def event(self, event):
-        if _is_undo_key(event):
-            event.ignore()
-            return True
-        return super().event(event)
-
-
-class SizeBox(_Careful, QDoubleSpinBox):
-    def __init__(self, low, high):
-        super().__init__()
-        self.setDecimals(2)
-        self.setRange(low, high)
-        self.setSuffix(" mm")
-        self._behave()
-
-    def textFromValue(self, value):
-        text = super().textFromValue(value)
-        point = self.locale().decimalPoint()
-        return text.rstrip("0").rstrip(point) if point in text else text
-
-
-class CountBox(_Careful, QSpinBox):
-    def __init__(self, low, high):
-        super().__init__()
-        self.setRange(low, high)
-        self._behave()
-
-
 class ChoiceBox(QComboBox):
     def __init__(self, names):
         super().__init__()
@@ -219,43 +157,6 @@ class ChoiceBox(QComboBox):
 
     def wheelEvent(self, event):
         event.ignore()  # scrolling past it must not change the part
-
-
-class CornerTable(QTableWidget):
-    """The corners of an outline, with the bulge of the side after each one."""
-
-    changed = Signal(object)
-
-    def __init__(self):
-        super().__init__(0, 3)
-        self._corners = ()
-        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
-        self.verticalHeader().setDefaultSectionSize(24)
-        self.setMinimumHeight(150)
-        self.setToolTip("Arc is how far the side to the next corner bulges out. 0 is straight.")
-        self.itemChanged.connect(self._on_change)
-
-    def show_corners(self, corners, across, up) -> None:
-        self.blockSignals(True)
-        self._corners = corners
-        self.setHorizontalHeaderLabels([across, up, "Arc"])
-        self.setRowCount(len(corners))
-        for row, corner in enumerate(corners):
-            for column, value in enumerate((corner.x, corner.y, corner.arc)):
-                self.setItem(row, column, QTableWidgetItem(f"{round(value, 3):.10g}"))
-        self.blockSignals(False)
-
-    def _on_change(self, item) -> None:
-        name = ("x", "y", "arc")[item.column()]
-        corners = list(self._corners)
-        try:
-            value = float(item.text().replace(",", ".").removesuffix("mm"))
-            if not math.isfinite(value):
-                raise ValueError
-        except ValueError:
-            value = getattr(corners[item.row()], name)  # not a number, so put it back
-        corners[item.row()] = replace(corners[item.row()], **{name: value})
-        self.changed.emit(tuple(corners))
 
 
 def _drawing_of(step, steps):
@@ -464,6 +365,7 @@ class StepPanel(QWidget):
     chosen = Signal(object)  # step id, or None
     moved = Signal(int, int)  # step id, its new place counting from 0
     edited = Signal(int, str, object)  # step id, setting name, new value
+    typed = Signal(int, str, str)  # step id, setting name, a number or sum to work out
     delete_asked = Signal(int)
     repick_asked = Signal(int)  # use what's picked in the 3D view for this step
 
@@ -472,6 +374,7 @@ class StepPanel(QWidget):
         self.setMinimumWidth(270)
         self._step = None
         self.boxes = {}
+        self.size_names = names_model(self)
 
         self.list = StepList()
         self.list.currentItemChanged.connect(self._on_choose)
@@ -495,6 +398,9 @@ class StepPanel(QWidget):
         self.missing.setWordWrap(True)
         self.used = QLabel()
         self.used.setWordWrap(True)
+        self.wrong = QLabel()  # why the size just typed can't be used
+        self.wrong.setWordWrap(True)
+        self.wrong.hide()
         self.repick_button = QPushButton()
         self.repick_button.clicked.connect(lambda: self.repick_asked.emit(self._step.id))
         self.delete_button = QPushButton("Delete this step")
@@ -505,14 +411,18 @@ class StepPanel(QWidget):
         details.setContentsMargins(0, 0, 0, 0)
         layout = QVBoxLayout(self)
         # A step's name is shown as typed, never read as formatting.
-        for label in (self.title, self.problem, self.missing, self.used, self.measured):
+        for label in (
+            self.title, self.problem, self.missing, self.used, self.measured, self.wrong
+        ):
             label.setTextFormat(Qt.TextFormat.PlainText)
         self.problem.setStyleSheet(f"color: {PROBLEM}")
+        self.wrong.setStyleSheet(f"color: {PROBLEM}")
         layout.addWidget(self.measured)
         layout.addWidget(self.list, 1)
         for label in (self.problem, self.missing, self.title, self.used):
             details.addWidget(label)
         details.addWidget(self.repick_button)
+        details.addWidget(self.wrong)
         details.addLayout(self.form)
         details.addWidget(self.delete_button)
         details.addStretch(1)
@@ -541,6 +451,16 @@ class StepPanel(QWidget):
         self.problem.setText(problem)
         self.problem.setVisible(bool(problem))
         self._show_form(chosen, steps)
+        boxes = self.boxes.values()
+        self.wrong.setVisible(any(isinstance(box, SizeBox) and box.refused for box in boxes))
+
+    def refuse(self, setting, why) -> None:
+        """What was typed can't be used. Leave it there to be put right."""
+        box = self.boxes.get(setting)
+        if isinstance(box, SizeBox):
+            box.refuse(why)
+        self.wrong.setText(why)
+        self.wrong.show()
 
     def _show_form(self, step, steps) -> None:
         new_form = step is None or self._step is None or step.id != self._step.id
@@ -561,7 +481,7 @@ class StepPanel(QWidget):
         across, up = AXES.get(on.label if on else "", ("across", "up"))
         for name, label in FORMS[step.kind]:
             if name == "corners":
-                self.boxes[name].show_corners(step.corners, across, up)
+                self.boxes[name].show_corners(step, across, up)
             else:
                 self.form.labelForField(self.boxes[name]).setText(label.format(u=across, v=up))
         for name, box in self.boxes.items():
@@ -573,7 +493,7 @@ class StepPanel(QWidget):
             elif isinstance(box, ChoiceBox):
                 box.setCurrentIndex(box.findData(getattr(step, name)))
             else:
-                box.setValue(getattr(step, name))
+                box.show_size(getattr(step, name), step.sum_for(name))
             box.blockSignals(False)
             self.form.setRowVisible(box, _show_row(name, step))
 
@@ -585,8 +505,8 @@ class StepPanel(QWidget):
             return
         for name, label in FORMS[step.kind]:
             if name == "corners":
-                box = CornerTable()
-                box.changed.connect(lambda value, n=name: self._on_edit(n, value))
+                box = CornerTable(self.size_names)
+                box.typed.connect(self._on_type)
                 self.boxes[name] = box
                 self.form.addRow(box)
                 continue
@@ -599,23 +519,25 @@ class StepPanel(QWidget):
                     lambda _, n=name, b=box: self._on_edit(n, b.currentData())
                 )
             else:
-                kind = CountBox if name in COUNTS else SizeBox
-                box = kind(*step.limits[name])
-                if name in ("turn", "angle"):
-                    box.setSuffix("°")
+                unit = "" if name in COUNTS else "°" if name in ("turn", "angle") else " mm"
+                box = SizeBox(*step.limits[name], unit, self.size_names)
                 box.valueChanged.connect(lambda value, n=name: self._on_edit(n, value))
+                box.typed.connect(lambda text, n=name: self._on_type(n, text))
             self.boxes[name] = box
             self.form.addRow(label, box)
 
     def focus_first(self) -> None:
         """Ready to type the exact size of something just drawn."""
         box = next(iter(self.boxes.values()), None)
-        if isinstance(box, (SizeBox, CountBox)):
+        if isinstance(box, SizeBox):
             box.setFocus()
             box.selectAll()
 
     def _on_edit(self, name, value) -> None:
         self.edited.emit(self._step.id, name, value)
+
+    def _on_type(self, name, text) -> None:
+        self.typed.emit(self._step.id, name, text)
 
     def _on_choose(self, item, _previous) -> None:
         self.chosen.emit(item.data(STEP_ID) if item else None)

@@ -1,12 +1,50 @@
 {
   "format": "datum",
-  "version": 4,
+  "version": 5,
   "units": "mm",
+  "sizes": [
+    {
+      "name": "wall_thickness",
+      "size": "2"
+    },
+    {
+      "name": "post_height",
+      "size": "4"
+    },
+    {
+      "name": "board_length",
+      "size": "85"
+    },
+    {
+      "name": "board_width",
+      "size": "56"
+    },
+    {
+      "name": "case_length",
+      "size": "board_length + 5 + 2 * wall_thickness"
+    },
+    {
+      "name": "case_width",
+      "size": "board_width + 4 + 2 * wall_thickness"
+    },
+    {
+      "name": "case_height",
+      "size": "wall_thickness + 26"
+    },
+    {
+      "name": "board_top",
+      "size": "wall_thickness + post_height + 1.4"
+    }
+  ],
   "steps": [
     {
       "kind": "rectangle",
       "name": "",
       "off": false,
+      "sums": {
+        "depth": "case_width",
+        "width": "case_length"
+      },
       "id": 1,
       "width": 94.0,
       "depth": 64.0,
@@ -19,6 +57,9 @@
       "kind": "pull",
       "name": "Outside",
       "off": false,
+      "sums": {
+        "height": "case_height"
+      },
       "id": 2,
       "sketch": 1,
       "height": 28.0
@@ -27,6 +68,9 @@
       "kind": "round",
       "name": "Round corners",
       "off": false,
+      "sums": {
+        "radius": "wall_thickness + 2"
+      },
       "id": 3,
       "edges": [
         {
@@ -68,6 +112,9 @@
       "kind": "hollow",
       "name": "Inside",
       "off": false,
+      "sums": {
+        "wall": "wall_thickness"
+      },
       "id": 4,
       "faces": [
         {
@@ -83,6 +130,7 @@
       "kind": "circle",
       "name": "",
       "off": false,
+      "sums": {},
       "id": 5,
       "diameter": 6.0,
       "x": -39.0,
@@ -99,6 +147,7 @@
       "kind": "circle",
       "name": "",
       "off": false,
+      "sums": {},
       "id": 6,
       "diameter": 6.0,
       "x": -39.0,
@@ -115,6 +164,7 @@
       "kind": "circle",
       "name": "",
       "off": false,
+      "sums": {},
       "id": 7,
       "diameter": 6.0,
       "x": 19.0,
@@ -131,6 +181,7 @@
       "kind": "circle",
       "name": "",
       "off": false,
+      "sums": {},
       "id": 8,
       "diameter": 6.0,
       "x": 19.0,
@@ -147,6 +198,9 @@
       "kind": "pull",
       "name": "",
       "off": false,
+      "sums": {
+        "height": "post_height"
+      },
       "id": 9,
       "sketch": 8,
       "height": 4.0
@@ -155,6 +209,9 @@
       "kind": "pull",
       "name": "",
       "off": false,
+      "sums": {
+        "height": "post_height"
+      },
       "id": 10,
       "sketch": 7,
       "height": 4.0
@@ -163,6 +220,9 @@
       "kind": "pull",
       "name": "",
       "off": false,
+      "sums": {
+        "height": "post_height"
+      },
       "id": 11,
       "sketch": 6,
       "height": 4.0
@@ -171,6 +231,9 @@
       "kind": "pull",
       "name": "",
       "off": false,
+      "sums": {
+        "height": "post_height"
+      },
       "id": 12,
       "sketch": 5,
       "height": 4.0
@@ -179,6 +242,9 @@
       "kind": "holes",
       "name": "Screw holes",
       "off": false,
+      "sums": {
+        "depth": "post_height + 1"
+      },
       "id": 13,
       "diameter": 2.2,
       "through": false,
@@ -200,6 +266,9 @@
       "kind": "slot",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 1.6"
+      },
       "id": 14,
       "length": 12.0,
       "width": 7.0,
@@ -218,6 +287,7 @@
       "kind": "pocket",
       "name": "USB-C power",
       "off": false,
+      "sums": {},
       "id": 15,
       "sketch": 14,
       "reach": "wall",
@@ -227,6 +297,9 @@
       "kind": "slot",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 1.6"
+      },
       "id": 16,
       "length": 11.0,
       "width": 7.0,
@@ -245,6 +318,7 @@
       "kind": "pocket",
       "name": "Screen 1",
       "off": false,
+      "sums": {},
       "id": 17,
       "sketch": 16,
       "reach": "wall",
@@ -254,6 +328,9 @@
       "kind": "slot",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 1.6"
+      },
       "id": 18,
       "length": 11.0,
       "width": 7.0,
@@ -272,6 +349,7 @@
       "kind": "pocket",
       "name": "Screen 2",
       "off": false,
+      "sums": {},
       "id": 19,
       "sketch": 18,
       "reach": "wall",
@@ -281,6 +359,9 @@
       "kind": "circle",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 3"
+      },
       "id": 20,
       "diameter": 8.0,
       "x": 11.5,
@@ -297,6 +378,7 @@
       "kind": "pocket",
       "name": "Sound",
       "off": false,
+      "sums": {},
       "id": 21,
       "sketch": 20,
       "reach": "wall",
@@ -306,6 +388,9 @@
       "kind": "rectangle",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 7"
+      },
       "id": 22,
       "width": 17.0,
       "depth": 14.5,
@@ -323,6 +408,7 @@
       "kind": "pocket",
       "name": "Network",
       "off": false,
+      "sums": {},
       "id": 23,
       "sketch": 22,
       "reach": "wall",
@@ -332,6 +418,9 @@
       "kind": "rectangle",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 8"
+      },
       "id": 24,
       "width": 15.5,
       "depth": 17.0,
@@ -349,6 +438,7 @@
       "kind": "pocket",
       "name": "USB 3",
       "off": false,
+      "sums": {},
       "id": 25,
       "sketch": 24,
       "reach": "wall",
@@ -358,6 +448,9 @@
       "kind": "rectangle",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top + 8"
+      },
       "id": 26,
       "width": 15.5,
       "depth": 17.0,
@@ -375,6 +468,7 @@
       "kind": "pocket",
       "name": "USB 2",
       "off": false,
+      "sums": {},
       "id": 27,
       "sketch": 26,
       "reach": "wall",
@@ -384,6 +478,9 @@
       "kind": "slot",
       "name": "",
       "off": false,
+      "sums": {
+        "y": "board_top - 2.2"
+      },
       "id": 28,
       "length": 16.0,
       "width": 4.0,
@@ -402,6 +499,7 @@
       "kind": "pocket",
       "name": "Memory card",
       "off": false,
+      "sums": {},
       "id": 29,
       "sketch": 28,
       "reach": "wall",
@@ -411,6 +509,7 @@
       "kind": "chamfer",
       "name": "Bottom edge",
       "off": false,
+      "sums": {},
       "id": 30,
       "edges": [
         {

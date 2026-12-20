@@ -1,25 +1,88 @@
 {
   "format": "datum",
-  "version": 2,
+  "version": 5,
   "units": "mm",
+  "sizes": [
+    {
+      "name": "wall_thickness",
+      "size": "2"
+    },
+    {
+      "name": "board_length",
+      "size": "85"
+    },
+    {
+      "name": "board_width",
+      "size": "56"
+    },
+    {
+      "name": "case_length",
+      "size": "board_length + 5 + 2 * wall_thickness"
+    },
+    {
+      "name": "case_width",
+      "size": "board_width + 4 + 2 * wall_thickness"
+    },
+    {
+      "name": "lid_thickness",
+      "size": "2"
+    },
+    {
+      "name": "fit_gap",
+      "size": "0.2"
+    },
+    {
+      "name": "rim_length",
+      "size": "case_length - 2 * wall_thickness - 2 * fit_gap"
+    },
+    {
+      "name": "rim_width",
+      "size": "case_width - 2 * wall_thickness - 2 * fit_gap"
+    },
+    {
+      "name": "rim_wall",
+      "size": "1.8"
+    },
+    {
+      "name": "rim_height",
+      "size": "3"
+    }
+  ],
   "steps": [
     {
       "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {
+        "depth": "case_width",
+        "width": "case_length"
+      },
       "id": 1,
       "width": 94.0,
       "depth": 64.0,
       "x": 0.0,
       "y": 0.0,
-      "on": null
+      "on": null,
+      "guide": false
     },
     {
       "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {
+        "height": "lid_thickness"
+      },
       "id": 2,
       "sketch": 1,
       "height": 2.0
     },
     {
       "kind": "round",
+      "name": "",
+      "off": false,
+      "sums": {
+        "radius": "wall_thickness + 2"
+      },
       "id": 3,
       "edges": [
         {
@@ -59,6 +122,12 @@
     },
     {
       "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {
+        "depth": "rim_width",
+        "width": "rim_length"
+      },
       "id": 4,
       "width": 89.6,
       "depth": 59.6,
@@ -69,16 +138,25 @@
           "2.end"
         ],
         "label": "Top"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {
+        "height": "rim_height"
+      },
       "id": 5,
       "sketch": 4,
       "height": 3.0
     },
     {
       "kind": "round",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 6,
       "edges": [
         {
@@ -118,6 +196,12 @@
     },
     {
       "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {
+        "depth": "rim_width - 2 * rim_wall",
+        "width": "rim_length - 2 * rim_wall"
+      },
       "id": 7,
       "width": 86.0,
       "depth": 56.0,
@@ -128,10 +212,16 @@
           "5.end"
         ],
         "label": "Top"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {
+        "depth": "rim_height"
+      },
       "id": 8,
       "sketch": 7,
       "reach": "depth",
@@ -139,6 +229,9 @@
     },
     {
       "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 9,
       "length": 32.0,
       "width": 3.0,
@@ -150,10 +243,14 @@
           "2.start"
         ],
         "label": "Bottom"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 10,
       "sketch": 9,
       "reach": "all",
@@ -161,6 +258,9 @@
     },
     {
       "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 11,
       "length": 32.0,
       "width": 3.0,
@@ -172,10 +272,14 @@
           "2.start"
         ],
         "label": "Bottom"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 12,
       "sketch": 11,
       "reach": "all",
@@ -183,6 +287,9 @@
     },
     {
       "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 13,
       "length": 32.0,
       "width": 3.0,
@@ -194,10 +301,14 @@
           "2.start"
         ],
         "label": "Bottom"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 14,
       "sketch": 13,
       "reach": "all",
@@ -205,6 +316,9 @@
     },
     {
       "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 15,
       "length": 32.0,
       "width": 3.0,
@@ -216,10 +330,14 @@
           "2.start"
         ],
         "label": "Bottom"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 16,
       "sketch": 15,
       "reach": "all",
@@ -227,6 +345,9 @@
     },
     {
       "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 17,
       "length": 32.0,
       "width": 3.0,
@@ -238,10 +359,14 @@
           "2.start"
         ],
         "label": "Bottom"
-      }
+      },
+      "guide": false
     },
     {
       "kind": "pocket",
+      "name": "",
+      "off": false,
+      "sums": {},
       "id": 18,
       "sketch": 17,
       "reach": "all",

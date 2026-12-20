@@ -586,6 +586,200 @@ def _finish_case(tools) -> None:
     check("as the same case", abs(solid().volume - full) < 0.001)
 
 
+def _name_sizes(tools) -> None:
+    """The stage 2A test part: the case again, held together by named sizes."""
+    window, viewer, out, app = tools["window"], tools["viewer"], tools["out"], tools["app"]
+    press, click_at = tools["press"], tools["click_at"]
+    type_in, pick_step, check = tools["type_in"], tools["pick_step"], tools["check"]
+    picture, settle = tools["picture"], tools["settle"]
+    sizes, panel, boxes = window.sizes, window.panel, lambda name: window.panel.boxes[name]
+
+    def solid():
+        return window.result.part
+
+    def step(number):
+        return window.document.step(number)
+
+    def add(text):
+        sizes.new.setFocus()
+        sizes.new.selectAll()
+        QTest.keyClicks(sizes.new, text)
+        QTest.keyClick(sizes.new, Qt.Key.Key_Return)
+        settle()
+
+    def retype(name, column, text):
+        """Double-click a size in the list, type, Enter."""
+        window.tabs.setCurrentWidget(sizes)
+        settle()
+        table = sizes.table
+        row = [size.name for size in window.document.sizes].index(name)
+        table.scrollToItem(table.item(row, column))
+        spot = table.visualItemRect(table.item(row, column)).center()
+        QTest.mouseClick(table.viewport(), LEFT, pos=spot)
+        QTest.mouseDClick(table.viewport(), LEFT, pos=spot)
+        editor = table.viewport().findChild(QLineEdit)
+        was = editor.text()
+        editor.selectAll()
+        QTest.keyClicks(editor, text)
+        QTest.keyClick(editor, Qt.Key.Key_Return)
+        settle()
+        return was
+
+    window._use(Document(), None)
+    settle()
+    window.open_from(out / "finished-case.datum.json")
+    settle()
+    window.activateWindow()
+    full, faces, part = solid().volume, len(solid().faces()), window.result.part
+
+    press("size")
+    check("Named size is ready for typing", sizes.isVisible() and sizes.new.hasFocus())
+    for text in (
+        "wall_thickness = 2", "post_height = 4", "board_length = 85", "board_width = 56",
+        "case_length = board_length + 5 + 2 * wall_thickness",
+        "case_width = board_width + 4 + 2 * wall_thickness",
+        "case_height = wall_thickness + 26",
+        "board_top = wall_thickness + post_height + 1.4",
+    ):
+        add(text)
+    values = window.document.values
+    check("sizes can use other sizes", len(values) == 8 and values["case_length"] == 94
+          and values["board_top"] == 7.4, str(values))
+    add("wall_thickness = 9")
+    check("a name can only be used once", "already a size" in sizes.wrong.text()
+          and sizes.new.text() == "wall_thickness = 9", sizes.wrong.text())
+
+    window.tabs.setCurrentWidget(panel)
+    settle()
+    for number, setting, text in (
+        (1, "width", "case_length"), (1, "depth", "case_width"), (2, "height", "case_height"),
+        (3, "radius", "wall_thickness + 2"), (4, "wall", "wall_thickness"),
+        (9, "height", "post_height"), (10, "height", "post_height"),
+        (11, "height", "post_height"), (12, "height", "post_height"),
+        (13, "depth", "post_height + 1"), (14, "y", "board_top + 1.6"),
+        (16, "y", "board_top + 1.6"), (18, "y", "board_top + 1.6"), (20, "y", "board_top + 3"),
+        (22, "y", "board_top + 7"), (24, "y", "board_top + 8"), (26, "y", "board_top + 8"),
+        (28, "y", "board_top - 2.2"),
+    ):
+        pick_step(number - 1)
+        type_in(setting, text)
+    tied = sum(len(s.sums) for s in window.document.steps)
+    check("size boxes take names and sums", tied == 18 and panel.wrong.isHidden(), str(tied))
+    check("the part didn't change or rebuild", window.result.part is part)
+    pick_step(2)
+    panel.list.setFocus()
+    settle()
+    text = boxes("radius").lineEdit().text()
+    check("a box shows the answer and the sum", text == "4 mm  =  wall_thickness + 2", text)
+    boxes("radius").setFocus()
+    settle()
+    text = boxes("radius").lineEdit().text()
+    check("and the sum on its own for changing", text == "wall_thickness + 2", text)
+
+    # A mistake explains itself, and what was typed stays there.
+    type_in("radius", "wal_thickness + 2")
+    words = panel.wrong.text()
+    check("a misspelled name gets a hint", "Did you mean wall_thickness?" in words
+          and panel.wrong.isVisible() and step(3).radius == 4
+          and boxes("radius").lineEdit().text() == "wal_thickness + 2", words)
+    picture("17-misspelled")
+    QTest.keyClick(boxes("radius"), Qt.Key.Key_Escape)
+    settle()
+    check("Esc brings the old sum back",
+          boxes("radius").lineEdit().text() == "wall_thickness + 2")
+
+    # Names finish themselves.
+    box = boxes("radius")
+    box.selectAll()
+    QTest.keyClicks(box, "2 + wall")
+    settle()
+    popup = box.lineEdit().completer().popup()
+    check("names are offered while typing", popup.isVisible())
+    QTest.keyClick(popup, Qt.Key.Key_Down)
+    QTest.keyClick(popup, Qt.Key.Key_Return)
+    settle()
+    check("and picking one finishes it", box.lineEdit().text() == "2 + wall_thickness",
+          box.lineEdit().text())
+    QTest.keyClick(box, Qt.Key.Key_Return)
+    settle()
+    check("then Enter uses it", step(3).sum_for("radius") == "2 + wall_thickness")
+    press("undo")
+
+    # The whole point: one size, and everything follows.
+    before = window.document.steps
+    was = retype("wall_thickness", 1, "3")
+    size = window.size_label.text()
+    check("one size changes the whole case", was == "2" and size.startswith("96 × 66 × 29 mm")
+          and len(solid().faces()) == faces, f"{size}, {len(solid().faces())} faces")
+    check("the openings move up with the floor", step(14).y == 10 and step(22).y == 15.4
+          and step(28).y == 6.2 and window.result.failed_id is None)
+    viewer.set_view("Home")
+    words = sizes.about.text()
+    check("a size says what uses it", "case_length" in words and "Inside (step 4)" in words, words)
+    picture("18-named-sizes")
+    screen = window.screen().availableGeometry().height()
+    check("the window fits with named sizes", window.height() <= screen,
+          f"{window.height()} of {screen}")
+    viewer.set_view("Front")
+    window.actions_by_name["measure"].trigger()
+    window.tabs.setCurrentWidget(panel)
+    settle()
+    click_at(38, -33, 25)
+    check("the wall measures 3 mm", "Thickness here:  3 mm" in panel.measured.text(),
+          panel.measured.text())
+    window.actions_by_name["measure"].trigger()
+    settle()
+    press("undo")
+    check("one undo puts the case back", window.document.steps == before
+          and abs(solid().volume - full) < 0.001)
+
+    was = retype("wall_thickness", 1, "case_length / 47")
+    words = sizes.wrong.text()
+    check("sizes can't go round in a circle", "depend on each other" in words, words)
+    retype("wall_thickness", 1, "0")
+    words = sizes.wrong.text()
+    check("a size no step can use is refused", "Inside (step 4)" in words
+          and window.document.steps == before, words)
+    was = retype("case_length", 1, "board_length + 7 + 2 * wall_thickness")
+    check("a sum is shown for changing", was == "board_length + 5 + 2 * wall_thickness", was)
+    words = sizes.about.text()
+    check("and in full under the list",
+          words.startswith("case_length = board_length + 7 + 2 * wall_thickness"), words)
+    check("and can be changed", window.size_label.text().startswith("96 × 64"),
+          window.size_label.text())
+    press("undo")
+    retype("post_height", 0, "leg height")
+    check("renaming a size follows it", step(9).sum_for("height") == "leg_height"
+          and sizes.chosen == "leg_height" and not sizes.wrong.isVisible())
+    press("undo")
+
+    design = out / "named-sizes-case.datum.json"
+    check("named sizes save", window.save_to(design))
+
+    from datum import app as main
+
+    asked, ask = [], main.QMessageBox.question
+    main.QMessageBox.question = lambda *words: asked.append(words[2]) or (
+        main.QMessageBox.StandardButton.Yes
+    )
+    try:
+        retype("post_height", 1, "4")  # picks it
+        sizes.delete_button.click()
+        settle()
+    finally:
+        main.QMessageBox.question = ask
+    check("deleting a used size asks first", asked and "keep 4 in its place" in asked[0],
+          " ".join(asked))
+    check("and keeps the number", step(9).height == 4 and not step(9).sum_for("height")
+          and window.document.size("post_height") is None and abs(solid().volume - full) < 0.001)
+    window._use(Document(), None)
+    check("named sizes open again", window.open_from(design) and window.document.steps == before
+          and len(window.document.sizes) == 8)
+    settle()
+    check("as the same part", abs(solid().volume - full) < 0.001)
+    window.tabs.setCurrentWidget(panel)
+
+
 def run(app, window, folder) -> int:
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -863,6 +1057,7 @@ def run(app, window, folder) -> int:
         _make_case(locals())
         _make_motor_plate(locals())
         _finish_case(locals())
+        _name_sizes(locals())
     except Exception:
         failed += 1
         lines.append("FAIL  crashed\n" + traceback.format_exc())

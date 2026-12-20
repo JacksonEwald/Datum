@@ -21,7 +21,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
+    QTabWidget,
     QToolTip,
+    QWidget,
 )
 
 from datum import __version__
@@ -57,11 +59,14 @@ from datum.model import (
     Repeat,
     Round,
     Slot,
+    in_words,
     left_out,
+    plain_number,
     usable,
 )
 from datum.panel import MEASURE_HINT, StepPanel
 from datum.rebuild import Rebuilder
+from datum.sizes_panel import SizesPanel
 from datum.sketcher import Sketcher
 from datum.updater_ui import Updater
 from datum.viewer import VIEWS, Viewer
@@ -106,12 +111,22 @@ class MainWindow(QMainWindow):
         self.panel = StepPanel()
         self.panel.chosen.connect(self.choose)
         self.panel.edited.connect(self.edit)
+        self.panel.typed.connect(self.type_size)
         self.panel.moved.connect(self.move_step)
         self.panel.delete_asked.connect(self.delete)
         self.panel.repick_asked.connect(self.repick)
-        dock = QDockWidget("Steps", self)
+        self.sizes = SizesPanel(self.panel.size_names)
+        self.sizes.added.connect(self.add_size)
+        self.sizes.changed.connect(self.change_size)
+        self.sizes.renamed.connect(self.rename_size)
+        self.sizes.delete_asked.connect(self.delete_size)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.panel, "Steps")
+        self.tabs.addTab(self.sizes, "Named sizes")
+        dock = QDockWidget(self)
         dock.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
-        dock.setWidget(self.panel)
+        dock.setTitleBarWidget(QWidget())  # the tabs already say what it is
+        dock.setWidget(self.tabs)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
 
         self.updater = Updater(self)
@@ -207,6 +222,9 @@ class MainWindow(QMainWindow):
             "measure": action(
                 "Measure", self.toggle_measure, "T", "Measure points, edges, holes and walls"
             ),
+            "size": action(
+                "Named size", self.new_size, "N", "Name a size to use in more than one place"
+            ),
             "updates": action("Check for updates...", self.updater.check),
             "about": action("About Datum", self.show_about),
         }
@@ -224,7 +242,7 @@ class MainWindow(QMainWindow):
         for title, items in (
             ("File", ["new", "open", "save", "save_as", None, "export", "export_step", None, "quit"]),
             ("Edit", ["undo", "redo"]),
-            ("Add", [*DRAW, None, *SHAPE]),
+            ("Add", [*DRAW, None, *SHAPE, None, "size"]),
         ):
             menu = self.menuBar().addMenu(title)
             for name in items:
@@ -289,6 +307,7 @@ class MainWindow(QMainWindow):
             [step_id for step_id, behind in out.items() if behind],
             self.document.explain_left_out(),
         )
+        self.sizes.show_sizes(self.document, self.panel.problem.text())
         self.viewer.show_outlines(self._outlines(), self._guides())
         if not self.busy:
             self.size_label.setText(self.size.describe() if self.size else "No solid yet")
@@ -594,6 +613,68 @@ class MainWindow(QMainWindow):
         except DesignError as error:
             self.statusBar().showMessage(str(error), 8000)
         self.refresh()
+
+    def type_size(self, step_id, setting, text) -> None:
+        """A number or a sum, from one of a step's size boxes."""
+        why = ""
+        try:
+            self.document.type_size(step_id, setting, text)
+        except DesignError as error:
+            why = str(error)
+        self.refresh()
+        if why:
+            self.panel.refuse(setting, why)
+
+    # --- named sizes ------------------------------------------------------
+
+    def new_size(self) -> None:
+        self.tabs.setCurrentWidget(self.sizes)
+        self.sizes.ready_to_add()
+
+    def _sizes_do(self, job):
+        """Change the named sizes, or say why not. Returns whether it worked."""
+        try:
+            job()
+        except DesignError as error:
+            self.refresh()
+            self.sizes.refuse(str(error))
+            return False
+        self.sizes.refuse("")
+        self.refresh()
+        return True
+
+    def add_size(self, text) -> None:
+        def job():
+            name, equals, size = text.partition("=")
+            if not equals or not size.strip():
+                raise DesignError("Type a name, then =, then its size: wall_thickness = 3")
+            self.sizes.chosen = self.document.add_size(name, size)
+
+        if self._sizes_do(job):
+            self.sizes.ready_to_add()
+
+    def change_size(self, name, text) -> None:
+        self._sizes_do(lambda: self.document.change_size(name, text))
+
+    def rename_size(self, name, new_name) -> None:
+        def job():
+            self.sizes.chosen = self.document.rename_size(name, new_name)
+
+        self._sizes_do(job)
+
+    def delete_size(self, name) -> None:
+        users = self.document.users_of(name)
+        if users:
+            size = self.document.size(name)
+            answer = QMessageBox.question(
+                self, "Datum",
+                f"{name} is used by {in_words(users)}.\n\nDelete it, and keep "
+                f"{plain_number(size.value)} in its place? The part stays the same.",
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        if self._sizes_do(lambda: self.document.delete_size(name)):
+            self._tell(f"Deleted {name}. Undo brings it back.")
 
     def move_step(self, step_id, place) -> None:
         try:

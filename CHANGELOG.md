@@ -1,5 +1,23 @@
 # What's new in Datum
 
+## 0.5.0
+
+Give a size a name, and change it once.
+
+- **Named sizes.** Press N, or open the **Named sizes** tab, and type `wall_thickness = 3`. Then type `wall_thickness` in any size box. When you change it, every step that uses it follows.
+- **Sums.** Any size box takes one, such as `case_width - 2 * wall_thickness`. You can use + - * / and brackets. Sizes can use other sizes too.
+- **Names finish themselves** while you type, and a misspelled one gets a hint.
+- **Click a size in the list** to see what uses it. Renaming a size updates everything that uses it. Deleting one leaves its number behind, so your part stays the same.
+- A size shown in blue comes from a sum. Type a plain number over it to set it by hand again.
+- If a size can't work for one of your steps, Datum says which step and changes nothing.
+- Sizes you type are no longer rounded to 0.01 mm.
+
+The Raspberry Pi 4 case and lid in the [examples folder](https://github.com/JacksonEwald/Datum/tree/main/examples) use named sizes now. Change `wall_thickness` and watch the openings move with the floor.
+
+Designs from older versions still open. Designs saved in 0.5.0 won't open in older versions.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.5.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.4.0
 
 Keep a long list of steps tidy, and measure the part.

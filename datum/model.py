@@ -11,14 +11,18 @@ import os
 import re
 import time
 from dataclasses import asdict, dataclass, field, fields, replace
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
+
+from datum.errors import DesignError
+from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 
 # 2 added faces, edges, pockets, rounding and hollow parts.
 # 3 added outlines, polygons, guides, repeats and mirrors.
-# 4 added names and switching off. Older files still open.
-FORMAT_VERSION = 4
+# 4 added names and switching off.
+# 5 added named sizes, and sums that use them. Older files still open.
+FORMAT_VERSION = 5
 # Settings that older versions didn't have. Their steps get the normal value.
-ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4}
+ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5}
 
 BIGGEST = 2000.0
 SIZE = (0.01, BIGGEST)
@@ -27,10 +31,8 @@ COUNT = (1, 20)
 TURN = (-180.0, 180.0)
 MOST_COPIES = 400
 LONGEST_NAME = 60
-
-
-class DesignError(Exception):
-    """Something is wrong that the person designing can read and fix."""
+LONGEST_SIZE_NAME = 40
+MOST_SIZES = 500
 
 
 # Which steps a face's name mentions: "6.in(2.end)" mentions steps 6 and 2.
@@ -82,10 +84,44 @@ class EdgeRef:
 class _Step:
     name: str = field(default="", kw_only=True)  # what I called it, or nothing
     off: bool = field(default=False, kw_only=True)
+    # Settings that are worked out from named sizes, as (setting, sum). The setting
+    # itself always holds the answer, so nothing else has to know about sums.
+    sums: tuple[tuple[str, str], ...] = field(default=(), kw_only=True)
 
     @property
     def called(self) -> str:
         return self.name or self.title
+
+    def sum_for(self, setting) -> str:
+        """The sum behind a setting, or nothing if it's a plain number."""
+        return dict(self.sums).get(setting, "")
+
+    def size(self, setting):
+        """One number. Corners of an outline are called "corners.3.x"."""
+        if setting.startswith("corners."):
+            _, number, name = setting.split(".")
+            return getattr(next(c for c in self.corners if c.number == int(number)), name)
+        return getattr(self, setting)
+
+    def with_sizes(self, sizes) -> "_Step":
+        """The same step with some of its numbers changed."""
+        plain, corners = {}, {}
+        for setting, value in sizes.items():
+            if setting.startswith("corners."):
+                _, number, name = setting.split(".")
+                corners.setdefault(int(number), {})[name] = value
+            else:
+                plain[setting] = value
+        if corners:
+            plain["corners"] = tuple(replace(c, **corners.get(c.number, {})) for c in self.corners)
+        return replace(self, **plain)
+
+    def can_size(self) -> list[str]:
+        """Every setting that's a number, so it can be worked out from a sum."""
+        found = list(self.limits)
+        for corner in getattr(self, "corners", ()):
+            found += [f"corners.{corner.number}.{name}" for name in ("x", "y", "arc")]
+        return found
 
     def check(self) -> None:
         """Rules about several settings together."""
@@ -543,6 +579,14 @@ STEP_TYPES = {
 }
 
 
+def in_words(things, most=6) -> str:
+    """"a, b and c", or "a, b and 5 more"."""
+    things = list(things)
+    if len(things) > most:
+        things = [*things[: most - 1], f"{len(things) - most + 1} more"]
+    return things[0] if len(things) == 1 else f"{', '.join(things[:-1])} and {things[-1]}"
+
+
 def tidy_name(text) -> str:
     """One line of ordinary text, not too long."""
     text = "".join(letter if letter.isprintable() else " " for letter in text)
@@ -575,9 +619,11 @@ def left_out(steps) -> dict[int, frozenset[int]]:
 
 
 def usable(steps) -> tuple:
-    """The steps that make the part. Names don't change it, so they're left off."""
+    """The steps that make the part. Names and sums don't change it, so they're left off."""
     out = left_out(steps)
-    return tuple(replace(s, name="") if s.name else s for s in steps if s.id not in out)
+    return tuple(
+        replace(s, name="", sums=()) if s.name or s.sums else s for s in steps if s.id not in out
+    )
 
 
 def _out_of_order(steps):
@@ -603,7 +649,10 @@ def _check(step) -> None:
     for name, (low, high) in step.limits.items():
         value = getattr(step, name)
         if not low <= value <= high:
-            raise DesignError(f"{step.title}: {name} has to be between {low:g} and {high:g}")
+            raise DesignError(
+                f"{step.title}: {name.replace('_', ' ')} has to be between {low:g} and {high:g}, "
+                f"not {value:g}."
+            )
     for name, allowed in getattr(step, "choices", {}).items():
         if getattr(step, name) not in allowed:
             raise DesignError(f"{step.title}: {name} has to be one of {', '.join(allowed)}")
@@ -615,17 +664,138 @@ def _check(step) -> None:
     step.check()
 
 
+@dataclass(frozen=True)
+class Size:
+    """A size with a name, such as wall_thickness = 3."""
+
+    name: str
+    text: str  # a number, or a sum that uses other sizes
+    value: float = 0.0  # what it comes to
+
+
+def tidy_size_name(text) -> str:
+    """Spaces and dashes become _, because a dash would mean take away."""
+    name = re.sub(r"[\s-]+", "_", text.strip())
+    if not name:
+        raise DesignError("Give the size a name, such as wall_thickness.")
+    if len(name) > LONGEST_SIZE_NAME:
+        raise DesignError(f"A size's name can be up to {LONGEST_SIZE_NAME} letters.")
+    if not re.fullmatch(r"[^\W\d]\w*", name):
+        raise DesignError("A size's name starts with a letter, and only uses letters, numbers and _.")
+    if name.casefold() == "mm":
+        raise DesignError("mm means millimetres, so a size can't be called that.")
+    return name
+
+
+def _tidy_sum(text, names) -> str:
+    """One line, without a leading =, and with every name spelled the way it was made."""
+    text = " ".join(text.split()).removeprefix("=").strip()
+    known = {name.casefold(): name for name in names}
+    for name in names_in(text):
+        if name.casefold() not in known:
+            raise unknown(name, names)
+        text = swap_name(text, name, known[name.casefold()])
+    return text
+
+
+def work_out_sizes(sizes) -> tuple[Size, ...]:
+    """Every size with its value, whatever order they depend on each other."""
+    sizes = tuple(sizes)
+    waiting, values = {size.name: size for size in sizes}, {}
+    uses = {}
+    for size in sizes:
+        uses[size.name] = names_in(size.text)
+        for name in uses[size.name]:
+            if name not in waiting:
+                raise unknown(name, list(waiting))
+    while waiting:
+        ready = [size for size in waiting.values() if uses[size.name] <= values.keys()]
+        if not ready:
+            # Follow what they need until it comes round again.
+            trail = [next(iter(waiting))]
+            while trail[-1] not in trail[:-1]:
+                trail.append(sorted(uses[trail[-1]] & waiting.keys())[0])
+            circle = trail[trail.index(trail[-1]):-1]
+            if len(circle) == 1:
+                raise DesignError(f"{circle[0]} can't use itself.")
+            raise DesignError(
+                f"{', '.join(circle[:-1])} and {circle[-1]} depend on each other, "
+                "so none of them can be worked out."
+            )
+        for size in ready:
+            try:
+                values[size.name] = work_out(size.text, values)
+            except DesignError as error:
+                raise DesignError(f"{size.name}: {error}") from None
+            del waiting[size.name]
+    return tuple(replace(size, value=values[size.name]) for size in sizes)
+
+
+def _whole_numbers(step) -> set[str]:
+    return {f.name for f in fields(step) if f.type is int}
+
+
+def _work_out_step(step, values):
+    """The step with every sum worked out again."""
+    if not step.sums:
+        return step
+    whole, answers = _whole_numbers(step), {}
+    for setting, text in step.sums:
+        answer = work_out(text, values)
+        if setting in whole:
+            if answer != round(answer):
+                raise DesignError(
+                    f"{step.title}: {setting} has to be a whole number, not {answer:g}."
+                )
+            answer = int(answer)
+        answers[setting] = answer
+    new = step.with_sizes(answers)
+    _check(new)
+    return new
+
+
+class _State(NamedTuple):
+    """Everything that undo brings back."""
+
+    steps: tuple = ()
+    sizes: tuple[Size, ...] = ()
+
+
 class Document:
     MERGE_SECONDS = 0.8
 
-    def __init__(self, steps=()):
+    def __init__(self, steps=(), sizes=()):
         self.steps = tuple(steps)
-        self._saved = self.steps
-        self._undo: list[tuple] = []
-        self._redo: list[tuple] = []
+        self.sizes = tuple(sizes)
+        self._saved = self._now
+        self._undo: list[_State] = []
+        self._redo: list[_State] = []
         self._last_change = (None, 0.0)
 
     # --- reading ----------------------------------------------------------
+
+    @property
+    def _now(self) -> _State:
+        return _State(self.steps, self.sizes)
+
+    @_now.setter
+    def _now(self, state) -> None:
+        self.steps, self.sizes = state
+
+    @property
+    def values(self) -> dict[str, float]:
+        return {size.name: size.value for size in self.sizes}
+
+    def size(self, name) -> Size | None:
+        return next((s for s in self.sizes if s.name.casefold() == name.casefold()), None)
+
+    def users_of(self, name) -> list[str]:
+        """What uses a size: other sizes first, then steps."""
+        return [s.name for s in self.sizes if name in names_in(s.text)] + [
+            self.describe(step.id)
+            for step in self.steps
+            if any(name in names_in(text) for _, text in step.sums)
+        ]
 
     def step(self, step_id):
         return next((s for s in self.steps if s.id == step_id), None)
@@ -644,8 +814,8 @@ class Document:
         for number, step in enumerate(self.steps, start=1):
             if step.id == step_id:
                 return f"{step.called} (step {number})"
-        for steps in (*reversed(self._undo), *self._redo):
-            for step in steps:
+        for state in (*reversed(self._undo), *self._redo):
+            for step in state.steps:
                 if step.id == step_id:
                     return step.called
         return "a step"
@@ -686,28 +856,28 @@ class Document:
 
     @property
     def changed(self) -> bool:
-        return self.steps != self._saved
+        return self._now != self._saved
 
     # --- changing ---------------------------------------------------------
 
-    def _set(self, steps, merge_key=None) -> None:
-        steps = tuple(steps)
-        if steps == self.steps:
+    def _set(self, steps, merge_key=None, sizes=None) -> None:
+        state = _State(tuple(steps), self.sizes if sizes is None else tuple(sizes))
+        if state == self._now:
             return
         # Holding down an arrow on a number box is one undo, not fifty.
         now = time.monotonic()
         key, when = self._last_change
         merge = merge_key is not None and key == merge_key and now - when < self.MERGE_SECONDS
         if not merge:
-            self._undo.append(self.steps)
+            self._undo.append(self._now)
         self._last_change = (merge_key, now)
         self._redo.clear()
-        self.steps = steps
+        self._now = state
 
     def add(self, step_type, **settings):
         # Never reuse a number that undo could bring back, or that a step still
         # remembers a face by. A new step must not pass for a deleted one.
-        everything = [s for steps in (self.steps, *self._undo, *self._redo) for s in steps]
+        everything = [s for state in (self._now, *self._undo, *self._redo) for s in state.steps]
         used = {s.id for s in everything}
         for step in everything:
             for ref in step.refs():
@@ -719,7 +889,19 @@ class Document:
         return step
 
     def change(self, step_id, **settings) -> None:
-        new = replace(self.step(step_id), **settings)
+        """Set some settings. A number set this way is no longer worked out from a sum."""
+        old = self.step(step_id)
+        new = replace(old, **settings)
+        left = {number.split(".")[1] for number in new.can_size() if "." in number}
+        sums = []
+        for setting, text in new.sums:
+            if setting.startswith("corners."):
+                kept = setting.split(".")[1] in left and new.size(setting) == old.size(setting)
+            else:
+                kept = setting not in settings
+            if kept:
+                sums.append((setting, text))
+        new = replace(new, sums=tuple(sums))
         _check(new)
         # A new name or a tick is always its own undo.
         sizes = not any(type(value) in (str, bool) for value in settings.values())
@@ -727,6 +909,89 @@ class Document:
             (new if s.id == step_id else s for s in self.steps),
             merge_key=(step_id, *sorted(settings)) if sizes else None,
         )
+
+    def type_size(self, step_id, setting, text) -> None:
+        """Use what was typed into a size box: a number, or a sum with named sizes."""
+        step = self.step(step_id)
+        text = _tidy_sum(text, self.values)
+        sums = {name: old for name, old in step.sums if name != setting}
+        if names_in(text):
+            sums[setting] = text
+            new = _work_out_step(replace(step, sums=tuple(sorted(sums.items()))), self.values)
+        else:
+            alone = _work_out_step(replace(step, sums=((setting, text),)), self.values)
+            new = replace(alone, sums=tuple(sorted(sums.items())))
+        self._set(
+            (new if s.id == step_id else s for s in self.steps), merge_key=(step_id, setting)
+        )
+
+    # --- named sizes ------------------------------------------------------
+
+    def _set_sizes(self, sizes, steps=None) -> None:
+        """Work everything out again. If any step can't use the answer, change nothing."""
+        sizes = work_out_sizes(sizes)
+        values = {size.name: size.value for size in sizes}
+        new = []
+        for step in self.steps if steps is None else steps:
+            try:
+                new.append(_work_out_step(step, values))
+            except DesignError as error:
+                raise DesignError(f"That doesn't work for {self.describe(step.id)}. {error}") from None
+        self._set(new, sizes=sizes)
+
+    def add_size(self, name, text) -> str:
+        """Returns the tidied name."""
+        name = tidy_size_name(name)
+        if self.size(name):
+            raise DesignError(f"There's already a size called {self.size(name).name}.")
+        if len(self.sizes) >= MOST_SIZES:
+            raise DesignError(f"A design can have up to {MOST_SIZES} named sizes.")
+        text = _tidy_sum(text, [*self.values, name])
+        self._set_sizes((*self.sizes, Size(name, text)))
+        return name
+
+    def change_size(self, name, text) -> None:
+        text = _tidy_sum(text, self.values)
+        self._set_sizes(replace(s, text=text) if s.name == name else s for s in self.sizes)
+
+    def rename_size(self, name, new_name) -> str:
+        """Everything that uses it follows."""
+        new_name = tidy_size_name(new_name)
+        other = self.size(new_name)
+        if other and other.name != name:
+            raise DesignError(f"There's already a size called {other.name}.")
+        self._swap_size(
+            name, new_name, [replace(s, name=new_name) if s.name == name else s for s in self.sizes]
+        )
+        return new_name
+
+    def delete_size(self, name) -> None:
+        """Anything that used it keeps the number, so the part doesn't change."""
+        value = plain_number(self.size(name).value)
+        self._swap_size(
+            name, f"({value})" if value.startswith("-") else value,
+            [s for s in self.sizes if s.name != name],
+        )
+
+    def _swap_size(self, name, new, sizes) -> None:
+        """Put `new` wherever this size was used."""
+        steps = []
+        for step in self.steps:
+            if any(name in names_in(text) for _, text in step.sums):
+                sums = [(setting, swap_name(text, name, new)) for setting, text in step.sums]
+                # With no names left it's a plain number again.
+                step = replace(step, sums=tuple((s, text) for s, text in sums if names_in(text)))
+            steps.append(step)
+        changed = [
+            replace(s, text=swap_name(s.text, name, new)) if name in names_in(s.text) else s
+            for s in sizes
+        ]
+        for text in [s.text for s in changed] + [text for step in steps for _, text in step.sums]:
+            if len(text) > LONGEST_SUM:
+                raise DesignError("One of the sums that uses it would get too long.")
+        self._set_sizes(changed, steps)
+
+    # --- steps ------------------------------------------------------------
 
     def delete(self, step_id) -> list:
         """Delete a step and anything that can't exist without it."""
@@ -770,14 +1035,14 @@ class Document:
 
     def undo(self) -> None:
         if self._undo:
-            self._redo.append(self.steps)
-            self.steps = self._undo.pop()
+            self._redo.append(self._now)
+            self._now = self._undo.pop()
             self._last_change = (None, 0.0)
 
     def redo(self) -> None:
         if self._redo:
-            self._undo.append(self.steps)
-            self.steps = self._redo.pop()
+            self._undo.append(self._now)
+            self._now = self._redo.pop()
             self._last_change = (None, 0.0)
 
     # --- files ------------------------------------------------------------
@@ -787,7 +1052,8 @@ class Document:
             "format": "datum",
             "version": FORMAT_VERSION,
             "units": "mm",
-            "steps": [{"kind": s.kind, **asdict(s)} for s in self.steps],
+            "sizes": [{"name": s.name, "size": s.text} for s in self.sizes],
+            "steps": [{"kind": s.kind, **asdict(s), "sums": dict(s.sums)} for s in self.steps],
         }
         # Write next to the old file and swap, so a crash can't leave half a design.
         unfinished = f"{path}.saving"
@@ -795,7 +1061,7 @@ class Document:
             json.dump(data, file, indent=2)
             file.write("\n")
         os.replace(unfinished, path)
-        self._saved = self.steps
+        self._saved = self._now
 
     @classmethod
     def open(cls, path) -> "Document":
@@ -816,7 +1082,46 @@ class Document:
         steps = []
         for number, saved in enumerate(data["steps"], start=1):
             steps.append(_read_step(number, saved, steps, version))
-        return cls(steps)
+        sizes = _read_sizes(data.get("sizes")) if version >= ADDED_IN["sums"] else ()
+        # The sums decide, so a size changed in the file by hand works too.
+        values = {size.name: size.value for size in sizes}
+        for place, step in enumerate(steps):
+            try:
+                sums = tuple((setting, _tidy_sum(text, values)) for setting, text in step.sums)
+                steps[place] = _work_out_step(replace(step, sums=sums), values)
+            except DesignError as error:
+                raise DesignError(
+                    f"This design file is damaged at step {place + 1}. {error}"
+                ) from None
+        return cls(steps, sizes)
+
+
+def plain_number(value) -> str:
+    """A number the way someone would type it: never 1e-05."""
+    return f"{value:.9f}".rstrip("0").rstrip(".")
+
+
+def _read_sizes(saved) -> tuple[Size, ...]:
+    damaged = DesignError("This design file is damaged: its named sizes can't be read.")
+    if not isinstance(saved, list) or len(saved) > MOST_SIZES:
+        raise damaged
+    sizes = []
+    for one in saved:
+        if not isinstance(one, dict):
+            raise damaged
+        name, text = one.get("name"), one.get("size")
+        if not isinstance(name, str) or not isinstance(text, str):
+            raise damaged
+        sizes.append(Size(name, text))
+    names = [size.name for size in sizes]
+    if len({name.casefold() for name in names}) != len(names):
+        raise damaged
+    try:
+        if any(tidy_size_name(name) != name for name in names):
+            raise damaged
+        return work_out_sizes(replace(s, text=_tidy_sum(s.text, names)) for s in sizes)
+    except DesignError as error:
+        raise damaged if error is damaged else DesignError(f"{damaged} {error}") from None
 
 
 def _read_names(value):
@@ -865,6 +1170,9 @@ def _read_setting(name, kind, value):
             return False, None
         found = tuple(_read_corner(v) for v in value)
         return None not in found, found
+    if name == "sums":
+        good = isinstance(value, dict) and all(isinstance(text, str) for text in value.values())
+        return good, tuple(sorted(value.items())) if good else None
     if kind is float:
         good = type(value) in (int, float) and math.isfinite(value)
         return good, float(value) if good else None
@@ -892,6 +1200,8 @@ def _read_step(number, saved, earlier, version):
         settings[field.name] = value
     step = step_type(**settings)
     _check(step)
+    if any(setting not in step.can_size() for setting, _ in step.sums):
+        raise damaged
 
     if step.id < 1 or any(s.id == step.id for s in earlier):
         raise damaged

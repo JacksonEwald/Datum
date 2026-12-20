@@ -69,7 +69,8 @@ What I checked on 2026-12-16 (before I started building):
 4. **The maths runs in the background, in its own process**, so the window doesn't freeze, and a crash inside OpenCascade can't close Datum.
 5. **Triangles are only for showing and for STL.** The exact shape is always the real one.
 6. **Everything is in millimetres inside.** Inches are only a way to type and show sizes.
-7. **Rules stay separate from the window.** The step list and the geometry never touch Qt, so they can be tested without a screen. This is also what keeps stage 1 from being thrown away later.
+7. **A sum never reaches the geometry.** A step keeps its sum and its answer, and only the answer is used to build the part. Datum reads sums itself instead of running them as Python, so a design file can't run code.
+8. **Rules stay separate from the window.** The step list and the geometry never touch Qt, so they can be tested without a screen. This is also what keeps stage 1 from being thrown away later.
 
 A saved design is a small readable text file (`.datum.json`) with a version number, so old files can still open after the format changes.
 
@@ -101,7 +102,7 @@ The test part was a 60 × 40 × 5 mm plate with four 3.4 mm holes. I changed it 
 - Slow rebuilds run in the background
 - STEP export, for machine shops and other CAD programs
 
-Shown on: a case for a Raspberry Pi 4, in [examples](../examples). Openings stay where they were drawn, measured from the ground, so thicker floors don't lift them. Named sizes in stage 2 will tie sizes like those together.
+Shown on: a case for a Raspberry Pi 4, in [examples](../examples). Openings stay where they were drawn, measured from the ground, so thicker floors don't lift them. Named sizes (2A) tie sizes like those together now.
 
 **1C, drawing and repeating: done in 0.3.0**
 
@@ -126,14 +127,29 @@ Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json),
 
 ### Stage 2: smart sketches
 
+Too big for one build, so it's split into three.
+
+**2A, named sizes: done in 0.5.0**
+
+- Named sizes, such as `wall_thickness = 3`, `mount_spacing = 40` and `case_width = 100`. Changing one updates every step that uses it.
+- Sums in any size box, such as `case_width - 2 * wall_thickness`
+- Clear messages for a misspelled name, sizes that go round in a circle, and a size a step can't use
+
+Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json), where the posts and openings now follow the floor.
+
+**2B, sketches with rules**
+
 - Several joined outlines in one sketch
 - Shape rules: horizontal, vertical, parallel, square, equal, joined, touching, symmetrical, centred
 - Size rules: length, width, diameter, radius, angle, distance between things, and X and Y position
 - Colours that show whether a sketch is fully fixed, can still move, has too many rules, or can't work
-- Clear messages when two rules fight each other
-- Named sizes, such as `wall_thickness = 3`, `mount_spacing = 40` and `case_width = 100`. Changing one updates every step that uses it.
 
-**Test part:** an L-shaped bracket with mounting holes, a rounded inside corner, and a height, width and thickness I can change.
+**2C, rules that explain themselves**
+
+- Clear messages when two rules fight each other, with a way to remove one of them
+- The L-shaped bracket
+
+**Test part for the whole stage:** an L-shaped bracket with mounting holes, a rounded inside corner, and a height, width and thickness I can change.
 
 **Done when:** I change the bracket's sizes, and the holes and rounded corner stay where they belong.
 

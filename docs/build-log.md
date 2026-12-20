@@ -4,6 +4,40 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 2A: named sizes
+
+*2026-12-19 · [Datum 0.5.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.5.0)*
+
+![The Raspberry Pi case beside its list of named sizes, with wall_thickness changed to 3](log/2a-named-sizes.png)
+
+**What works now**
+
+A size can have a name. I type `wall_thickness = 3` once, then use `wall_thickness` in any size box. Sums work too, so the case's length is `board_length + 5 + 2 * wall_thickness`. Change the wall once and everything that depends on it follows.
+
+In 1B I wrote that a thicker floor lifts the posts but not the openings, so the USB ports would end up behind the wall. That's fixed. The case has a size called `board_top`, and every opening is measured from it. Going from 2 mm walls to 3 mm makes the case 96 × 66 × 29 mm, and all eight openings move up with the board.
+
+![A misspelled name in the radius box, and Datum asking if I meant wall_thickness](log/2a-misspelled.png)
+
+Mistakes explain themselves. A misspelled name gets a hint, and what I typed stays there so I can fix it. If a size would break a step, Datum names the step and changes nothing.
+
+A simulated mouse and keyboard tie 18 of the case's sizes to 8 names, change the wall, and measure it. You can open the [case](../examples/raspberry-pi-4-case.datum.json) and its [lid](../examples/raspberry-pi-4-lid.datum.json) and try it.
+
+**How it works**
+
+Each step keeps the sum and the answer. Only the answer goes to the geometry, so nothing there had to change, and renaming a size doesn't rebuild the part. Datum reads the sums itself. Handing them to Python would have been a few lines, but then a design file from someone else could run anything on my computer.
+
+**What went wrong**
+
+- **Picking a suggested name did nothing.** The box showed the full name but still used the half I had typed. The window check caught it.
+- **Long sums were cut off in the list.** Every check passed and I only saw it in the screenshot. The picked size shows its whole sum under the list now.
+
+**What's missing**
+
+- Two sizes that only work together have to be changed in the right order. If the first change breaks a step on its own, Datum refuses it.
+- Each design has its own sizes. The case and its lid both have a `wall_thickness`, and I have to change it in both.
+
+**Next: 2B, sketches with rules.** Several outlines in one sketch, held together by rules such as parallel, equal and touching.
+
 ## 1D: history and measuring
 
 *2026-12-19 · [Datum 0.4.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.4.0)*
