@@ -339,6 +339,18 @@ class RuleTable(QTableWidget):
         else:
             self.clearSelection()
         self.blockSignals(False)
+        self._fit_sizes()
+
+    def _fit_sizes(self) -> None:
+        """Make the size column wide enough for its numbers. Measured when the table
+        appears too, because a hidden table can't measure them right."""
+        self.resizeColumnToContents(1)
+        wanted = max(self.fontMetrics().horizontalAdvance("-0000.0") + 16, self.columnWidth(1))
+        self.horizontalHeader().setMinimumSectionSize(min(wanted, 120))
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._fit_sizes()
 
     def edit_size(self, number) -> None:
         """Ready to type the exact size of a rule just added."""
