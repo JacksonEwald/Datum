@@ -71,7 +71,7 @@ A *datum* is the reference point or surface that engineers measure everything el
 | Stage | What it adds | Test part | Status |
 |---|---|---|---|
 | 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing, mirroring, measuring | Electronics case, motor plate | **All the tools are out** (0.4.0). It's done when I've designed a case with them myself |
-| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | **Named sizes are out** (0.5.0). Smart sketches are next |
+| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | **Named sizes are out** (0.5.0). Smart sketches are next, in two releases |
 | 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
 | 5 | Gears and print checks | Gear pair that turns | Planned |

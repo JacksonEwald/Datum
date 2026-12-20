@@ -1,10 +1,33 @@
 # Datum: the plan
 
-*Written 2026-12-16. The first part of stage 1 is done: my test plate measured 80 × 50 × 5 mm in my slicer.*
+*Written 2026-12-16, last updated 2026-12-19 for Datum 0.5.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
 *Changed 2026-12-17: stage 1 grew to cover a whole electronics case, and smart sketches moved ahead of the robotics toolbox. There are five stages now instead of six.*
+
+## Where it is now
+
+**Datum 0.5.0** (2026-12-19) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+
+| Part | What it added | Status |
+|---|---|---|
+| 1A | First printable part | Done, 0.1.0 |
+| 1B | The case tools | Done, 0.2.0 |
+| 1C | Mouse drawing, repeat and mirror | Done, 0.3.0 |
+| 1D | Step names, switching off, moving, measuring | Done, 0.4.0 |
+| 2A | Named sizes and sums | Done, 0.5.0 |
+| 2B | Sketches with rules | Next, in two releases |
+| 2C | Rules that explain themselves, and the L-shaped bracket | Planned |
+| 3 to 5 | Robotics toolbox, assemblies, gears | Planned |
+
+**What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part.
+
+**What's still open**
+
+- Stage 1 isn't finished until I've designed my own case with it. See [Next](#next).
+- I haven't printed the case, lid or motor plate in the examples. They're only proven on screen.
+- A sketch is still one shape. Lines don't hold themselves level, equal or touching until 2B.
 
 ## The goal
 
@@ -57,9 +80,9 @@ The software that does this maths is called a **geometry kernel**. Writing one i
 What I checked on 2026-12-16 (before I started building):
 
 - build123d 0.14.0, PySide6 6.12.1 and planegcs 0.9.6 all support Python 3.12 on Linux and Windows.
-- The OpenCascade package is roughly 50 to 70 MB to download, so the finished program will be a few hundred MB.
+- The OpenCascade package is roughly 50 to 70 MB to download. The finished Windows installer is about 102 MB.
 - The riskiest piece was OpenCascade's viewer working inside a PySide6 window, so I built that first. It works on Linux and on my Windows computer.
-- Qt, OpenCascade and the sketch solver use LGPL licences. Fine for personal use. If I ever share or sell Datum, I need to read those terms properly first.
+- Qt, OpenCascade and the sketch solver use LGPL licences. Datum has been public since 2026-12-17, under the MIT licence, and the installer includes everyone else's licences. If I ever sell it, I need to read those terms properly first.
 
 ## How it works inside
 
@@ -137,14 +160,29 @@ Too big for one build, so it's split into three.
 
 Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json), where the posts and openings now follow the floor.
 
-**2B, sketches with rules**
+**2B, sketches with rules: next, not started**
 
+One sketch holds a whole shape, and the shape keeps its rules when a size changes. I draw it roughly, add rules and sizes, and drag whatever isn't fixed yet. A closed shape inside another becomes a hole. It's split into two releases, so I can try the new way of drawing before the harder rules go in.
+
+*Part 1, planned as 0.6.0*
+
+- A sketch mode: start it on the ground or a flat face, draw, then click Done
 - Several joined outlines in one sketch
-- Shape rules: horizontal, vertical, parallel, square, equal, joined, touching, symmetrical, centred
-- Size rules: length, width, diameter, radius, angle, distance between things, and X and Y position
-- Colours that show whether a sketch is fully fixed, can still move, has too many rules, or can't work
+- Shape rules: joined, horizontal, vertical, parallel, square, equal
+- Size rules: length, width, distance between things, diameter, radius, angle, and X and Y position. Named sizes and sums work in all of them
+- Dragging anything that can still move
+- Colours: blue can still move, green is fully fixed, orange repeats another rule, red can't work
 
-**2C, rules that explain themselves**
+Test part: a mounting plate with an uneven outline and two holes, all in one sketch.
+
+*Part 2, planned as 0.7.0*
+
+- Shape rules: touching, symmetrical, centred
+- Turning an older shape into a smart sketch
+
+The quick shapes stay, and older designs still open. I read through the `planegcs` solver on 2026-12-19. It has a version of every rule here, counts how much can still move, and reports which rules clash. I haven't run it inside Datum yet.
+
+**2C, rules that explain themselves: planned as 0.8.0**
 
 - Clear messages when two rules fight each other, with a way to remove one of them
 - The L-shaped bracket
@@ -199,6 +237,8 @@ Printed holes usually come out a little small, and every printer is different. I
 | Risk | What I'll do |
 |---|---|
 | **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | **Solved in 1B.** Each face is named by the step that made it and its job in that step, and an edge is where two named faces meet. The names are carried through every cut and round. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
+| **A sketch flipping.** Some rules have two right answers, such as an arc that could bulge either way. | Start the solver from the shape as it is now so it stays near it, and refuse a jump |
+| **Dragging feeling slow** once a sketch has rules | Measure it first in 2B, before building the rest on top |
 | **Rounded edges failing** on tricky shapes | Show which step failed and keep the last good part on screen |
 | **Slow rebuilds** on big parts | Save the result after each step, only redo what changed, and work in the background |
 | **OpenCascade crashing** on awkward shapes, which it really does | The geometry runs in its own process. If it crashes, Datum stays open and names the step |
@@ -220,9 +260,9 @@ I'll try Onshape or FreeCAD for an hour or two and write down what I like and wh
 
 - **I design on a Windows computer**, so Windows comes first. Linux is where the code is written and tested.
 
-**How it gets to my Windows computer:** a Windows program has to be packaged on Windows, and the lab is Linux. The plan is for GitHub to package it on one of its own Windows machines, and I download the installer and run it. Windows may warn me the first time because the program isn't signed.
+**How it gets to my Windows computer:** a Windows program has to be packaged on Windows, and the lab is Linux. So GitHub packages it on one of its own Windows machines, then installs, checks, updates and uninstalls it before publishing. I click Help → Check for updates. Windows may warn me the first time because the program isn't signed.
 
-The lab can test the geometry, the step list and saving. Only I can check the 3D view on my real computer, so every release gets opened there too.
+The lab can test the geometry, the step list and saving. GitHub's Windows machines check the window and take screenshots. Only I can check it on my real computer, so every release gets opened there too.
 
 ## Questions for me
 
@@ -233,4 +273,6 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 ## Next
 
-Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD. Then stage 2, smart sketches.
+Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD.
+
+The next build is 2B part 1, the sketch mode. Named sizes are worth trying first, because its size rules use the same boxes.
