@@ -893,9 +893,26 @@ def _smart_sketch(tools) -> None:
     before = mode.sketch
     type_rule(number, "50")
     check("a size the other rules won't allow changes nothing, and says why",
-          mode.sketch == before and number in mode.clash and "can't all be true" in mode.message,
+          mode.sketch == before and number in mode.clash and "can't be 50" in mode.message,
           mode.message)
     picture("21-sketch-clash")
+    check("it says what the size already is", "is already 28.2843" in mode.message, mode.message)
+    offered = [b for b in side.take_outs if b.isVisible()]
+    check("and offers rules to take out instead, sizes first",
+          len(offered) == 4 and all(b.text().startswith("Take out: Length") for b in offered),
+          " / ".join(b.text() for b in offered))
+    before = mode.sketch
+    offered[0].click()
+    settle()
+    took = mode.sketch.rule(number).value
+    check("taking one out makes the change after all",
+          took == 50 and len(mode.sketch.rules) == len(before.rules) - 1 and not mode.message
+          and mode.solved.free == 0, mode.message or f"{took:g}")
+    picture("21b-took-out")
+    press("undo")
+    check("one undo brings both back", mode.sketch == before)
+    check("a rule that repeats others can be taken out with one button",
+          side.repeat.isVisible() and mode.solved.extra)
     side.rules.selectRow(len(mode.sketch.rules) - 1)
     QTest.keyClick(side.rules, Qt.Key.Key_Delete)
     settle()
@@ -1069,6 +1086,144 @@ def arm_volume(d, big, small, holes, thick) -> float:
     straight = math.sqrt(d * d - (big - small) ** 2)
     area = big * big * (math.pi / 2 + a) + small * small * (math.pi / 2 - a) + straight * (big + small)
     return (area - math.pi * sum(h * h / 4 for h in holes)) * thick
+
+
+def l_bracket() -> Document:
+    """The stage 2 test part: an L-shaped bracket, drawn from the side as one sketch
+    with a rounded inside corner, pulled out to its width, with two holes in each
+    flange. It lies on its side, which is also the strongest way to print it."""
+    from datum import sketch_edit as edit
+    from datum.model import FaceRef, Holes, Pull, Sketch
+
+    doc = Document()
+    for name, text in (("height", "40"), ("depth", "50"), ("width", "30"), ("thickness", "4"),
+                       ("inside_radius", "6"), ("hole", "4.5"), ("hole_gap", "15")):
+        doc.add_size(name, text)
+    t, r, depth, height = 4, 6, 50, 40
+    sketch = Sketch(id=1)
+    spots = []
+    for x, y in ((0, 0), (depth, 0), (depth, t), (t + r, t), (t, t + r), (t, height), (0, height),
+                 (t + r, t + r)):
+        sketch, number = edit.add_spot(sketch, x, y)
+        spots.append(number)
+    corner, base_end, base_top, arc_low, arc_high, top, top_out, centre = spots
+    pieces = []
+    for kind, ends in (("line", (corner, base_end)), ("line", (base_end, base_top)),
+                       ("line", (base_top, arc_low)), ("arc", (centre, arc_high, arc_low)),
+                       ("line", (arc_high, top)), ("line", (top, top_out)),
+                       ("line", (top_out, corner))):
+        sketch, number = edit._add_piece(sketch, kind, ends, False)
+        pieces.append(f"p{number}")
+    bottom, end, flat, bend, inside, cap, back = pieces
+    sizes = {}
+
+    def rule(kind, *things, size=None):
+        nonlocal sketch
+        sketch = edit.add_rule(sketch, kind, things).sketch
+        if size is not None:
+            sizes[sketch.rules[-1].number] = size
+
+    rule("x", f"s{corner}", size="0")
+    rule("y", f"s{corner}", size="0")
+    for line in (bottom, flat, cap):
+        if not any(r.kind == "horizontal" and r.things == (line,) for r in sketch.rules):
+            rule("horizontal", line)
+    for line in (end, inside, back):
+        if not any(r.kind == "vertical" and r.things == (line,) for r in sketch.rules):
+            rule("vertical", line)
+    rule("length", bottom, size="depth")
+    rule("length", back, size="height")
+    rule("length", end, size="thickness")
+    rule("length", cap, size="thickness")
+    rule("touching", flat, bend)
+    rule("touching", inside, bend)
+    rule("radius", bend, size="inside_radius")
+    step = doc.add(Sketch, spots=sketch.spots, pieces=sketch.pieces, rules=sketch.rules)
+    doc.rename(step.id, "Side view")
+    for number, text in sizes.items():
+        doc.type_size(step.id, f"rules.{number}.value", text)
+    pull = doc.add(Pull, sketch=step.id, height=30)
+    doc.type_size(pull.id, "height", "width")
+    doc.rename(pull.id, "Bracket")
+    for face, label, along, name in (
+        (flat, "Back", "depth", "Base holes"), (back, "Left", "height", "Upright holes"),
+    ):
+        holes = doc.add(Holes, on=FaceRef((f"{pull.id}.side-{face[1:]}",), label),
+                        diameter=4.5, rows=2, spacing_y=15)
+        # Centred on the flat part of the flange, past the rounded corner.
+        doc.type_size(holes.id, "x", f"(thickness + inside_radius + {along}) / 2")
+        doc.type_size(holes.id, "y", "width / 2")
+        doc.type_size(holes.id, "diameter", "hole")
+        doc.type_size(holes.id, "spacing_y", "hole_gap")
+        doc.rename(holes.id, name)
+    return doc
+
+
+def bracket_volume(height, depth, width, thick, radius, hole) -> float:
+    """By hand: the L's side view times its width, plus the inside corner's fill,
+    less four holes through the thickness."""
+    side = depth * thick + (height - thick) * thick + radius * radius * (1 - math.pi / 4)
+    return side * width - 4 * math.pi * hole * hole / 4 * thick
+
+
+def _bracket(tools) -> None:
+    """The stage 2 test part: the L-shaped bracket, whose holes and rounded inside
+    corner have to stay where they belong when its sizes change."""
+    window, viewer = tools["window"], tools["viewer"]
+    check, settle, picture, pick_step = tools["check"], tools["settle"], tools["picture"], tools["pick_step"]
+
+    def holes():
+        """Each 4.5 mm hole's middle, halfway between the circles at its two ends."""
+        ends = set()
+        for edge in window.result.part.edges().filter_by(GeomType.CIRCLE):
+            if abs(edge.radius - 2.25) < 1e-6:
+                c = edge.arc_center
+                ends.add((round(c.X, 6), round(c.Y, 6), round(c.Z, 6)))
+        found = []
+        for keep in ((0, 2), (1, 2)):
+            groups = {}
+            for c in ends:
+                groups.setdefault(tuple(round(c[k], 3) for k in keep), []).append(c)
+            found += [tuple((a + b) / 2 for a, b in zip(*pair))
+                      for pair in groups.values() if len(pair) == 2]
+        return sorted(found)
+
+    def where_holes_belong(h, d, w, t, r):
+        base, upright, gap = (t + r + d) / 2, (t + r + h) / 2, 7.5
+        return sorted([(base, t / 2, w / 2 - gap), (base, t / 2, w / 2 + gap),
+                       (t / 2, upright, w / 2 - gap), (t / 2, upright, w / 2 + gap)])
+
+    def right(sizes):
+        made = window.result.part.volume
+        want = bracket_volume(*sizes, 4.5)
+        spots = holes()
+        good = (window.result.failed_id is None and abs(made - want) < 0.01 and len(spots) == 4
+                and all(math.dist(a, b) < 1e-4 for a, b in zip(spots, where_holes_belong(*sizes))))
+        return good, f"{made:.2f} of {want:.2f} mm³, {len(spots)} holes"
+
+    from datum.solver import solve
+
+    window._use(l_bracket(), None)
+    settle()
+    viewer.set_view("Home")
+    picture("29-l-bracket")
+    check("the L-shaped bracket is fully fixed", solve(window.document.steps[0]).free == 0)
+    check("its volume and holes match the sums by hand", *right((40, 50, 30, 4, 6)))
+    for name, text in (("height", "60"), ("depth", "70"), ("width", "40"), ("thickness", "5"),
+                       ("inside_radius", "8")):
+        window.change_size(name, text)
+    settle()
+    picture("30-bracket-bigger")
+    check("bigger, thicker and rounder, the holes and corner stay where they belong",
+          *right((60, 70, 40, 5, 8)))
+    refused = window.change_size("inside_radius", "80")  # bigger than the bracket
+    settle()
+    words = window.sizes.wrong.text()
+    check("a named size that would break the sketch says which step, and changes nothing",
+          not refused and "Side view" in words and window.document.size("inside_radius").value == 8,
+          words)
+    pick_step(2)
+    picture("31-bracket-holes")
 
 
 def _more_rules(tools) -> None:
@@ -1517,6 +1672,7 @@ def run(app, window, folder) -> int:
         _name_sizes(locals())
         _smart_sketch(locals())
         _more_rules(locals())
+        _bracket(locals())
         check("the side panel keeps its width", max(widths) - min(widths) <= 10,
               f"{min(widths)} to {max(widths)} of {window.width()}")
         check("no bits of old text are left behind", not messy, ", ".join(messy))

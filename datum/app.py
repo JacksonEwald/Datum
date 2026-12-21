@@ -167,6 +167,8 @@ class MainWindow(QMainWindow):
         sp.delete_asked.connect(mode.delete_picked)
         sp.done_asked.connect(mode.done)
         sp.cancel_asked.connect(self.cancel_sketch)
+        sp.take_out_asked.connect(mode.take_out)
+        sp.repeat_asked.connect(mode.take_out_repeat)
         sp.rules.typed.connect(mode.type_value)
         sp.rules.chosen.connect(mode.choose_rule)
         sp.rules.delete_asked.connect(mode.delete_rule)
@@ -792,8 +794,8 @@ class MainWindow(QMainWindow):
         if self._sizes_do(job):
             self.sizes.ready_to_add()
 
-    def change_size(self, name, text) -> None:
-        self._sizes_do(lambda: self.document.change_size(name, text))
+    def change_size(self, name, text) -> bool:
+        return self._sizes_do(lambda: self.document.change_size(name, text))
 
     def rename_size(self, name, new_name) -> None:
         def job():
@@ -851,6 +853,8 @@ class MainWindow(QMainWindow):
     def _use(self, document, path) -> None:
         self.sketcher.stop()
         self.stop_measuring()
+        self.statusBar().clearMessage()  # about the last design, not this one
+        self.sizes.refuse("")
         self.document, self.path, self.chosen_id = document, path, None
         self._asked_for = usable(document.steps)
         self.rebuilder.ask(self._asked_for, new_design=True)

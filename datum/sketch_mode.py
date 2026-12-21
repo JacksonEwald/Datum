@@ -51,6 +51,8 @@ class SketchMode(QObject):
         self.chosen_rule = None
         self.message = ""
         self.clash = frozenset()  # rules that fought the last change
+        self.fixes = []  # rules that would each let the last change happen, if taken out
+        self._attempt = None  # the sketch that last change would have made
         self._undo, self._redo = [], []
         self._spots = []
         self._clicks = []  # points of a line, arc or circle being drawn
@@ -66,7 +68,7 @@ class SketchMode(QObject):
         self.sketch, self.place, self._spots, self.values = sketch, place, spots, values
         self.tool = "line" if not sketch.pieces else None
         self.guide, self.picked, self.chosen_rule = False, [], None
-        self.message, self.clash = "", frozenset()
+        self.message, self.clash, self.fixes, self._attempt = "", frozenset(), [], None
         self._undo, self._redo, self._clicks, self._press, self._drag = [], [], [], None, None
         self._resolve()
         self.viewer.drawing = self
@@ -115,13 +117,13 @@ class SketchMode(QObject):
         try:
             answer = job(before)
         except Clash as error:
-            self.clash = error.rules
-            self._say(str(error))
+            self._clashed(before, error)
             return False
         except DesignError as error:
+            self.fixes, self._attempt = [], None
             self._say(str(error))
             return False
-        self.clash, self.message = frozenset(), ""
+        self.clash, self.message, self.fixes, self._attempt = frozenset(), "", [], None
         if isinstance(answer, Solved):
             self.sketch, self.solved = answer.sketch, answer
         else:
@@ -133,6 +135,57 @@ class SketchMode(QObject):
         self.changed.emit()
         self._show()
         return True
+
+    def _clashed(self, before, error) -> None:
+        """Say why a change can't happen, and which rules could make room for it."""
+        attempt = error.sketch
+        if attempt is None:
+            self.clash, self.fixes, self._attempt = error.rules, [], None
+            self._say(str(error))
+            return
+        old = {r.number: r for r in before.rules}
+        changed = [r for r in attempt.rules if old.get(r.number) != r]
+        others = [n for n in error.fixes if n not in {r.number for r in changed}]
+        if any(r.kind == "joined" for r in changed):
+            others = []  # joining merges points, so it can't be retried with one rule less
+        # Rules with sizes first: taking out a size is usually what's wanted.
+        others.sort(key=lambda n: attempt.rule(n).kind not in RULE_LIMITS)
+        self.clash = error.rules | set(error.fixes)
+        self.fixes, self._attempt = others, attempt
+        self._say(self._explain(before, attempt, changed, others, error))
+
+    def _explain(self, before, attempt, changed, others, error) -> str:
+        if len(changed) == 1:
+            rule = changed[0]
+            words = describe_rule(rule, attempt)
+            things = set(rule.things)
+            held = self.solved is not None and things <= self.solved.fixed
+            if rule.kind in RULE_LIMITS and held:
+                now = edit.measure(rule.kind, rule.things, before)
+                text = (f"{words} is already {now:g} because of the other rules, "
+                        f"so it can't be {rule.value:g}.")
+            else:
+                text = f"{words} fights the other rules."
+        else:
+            text = "These rules can't all be true."
+        if others:
+            return f"{text} Take one of these out to make room for it:"
+        if not error.fixes:
+            return f"{text} Taking out any one rule isn't enough. Undo, or delete some of the red ones."
+        return f"{text} Try another size, or press Undo."
+
+    def take_out(self, number) -> None:
+        """Make the last change after all, without this rule. One undo brings both back."""
+        attempt = self._attempt
+        if attempt is None or number not in self.fixes:
+            return
+        fewer = edit.tidy(replace(attempt, rules=tuple(r for r in attempt.rules if r.number != number)))
+        self._change(lambda sk: solve(fewer))
+
+    def take_out_repeat(self) -> None:
+        """Delete the newest rule that only says what others already do."""
+        if self.solved is not None and self.solved.extra:
+            self.delete_rule(max(self.solved.extra))
 
     def _resolve(self) -> None:
         """Work out the colours again: what's fixed, and which rules repeat others."""
@@ -165,7 +218,7 @@ class SketchMode(QObject):
 
     def _after_undo(self) -> None:
         self.picked = [t for t in self.picked if self.sketch.thing_kind(t)]
-        self.message, self.clash = "", frozenset()
+        self.message, self.clash, self.fixes, self._attempt = "", frozenset(), [], None
         self._resolve()
         self.changed.emit()
         self._show()
@@ -204,11 +257,17 @@ class SketchMode(QObject):
         def job(sketch):
             tidy = _tidy_sum(text, self.values)
             value = work_out(tidy, self.values)
-            answer = edit.set_value(sketch, number, value)
             sums = {s: t for s, t in sketch.sums if s != setting}
             if names_in(tidy):
                 sums[setting] = tidy
-            return replace(answer, sketch=replace(answer.sketch, sums=tuple(sorted(sums.items()))))
+            sums = tuple(sorted(sums.items()))
+            try:
+                answer = edit.set_value(sketch, number, value)
+            except Clash as error:
+                if error.sketch is not None:  # so taking out a rule keeps the sum too
+                    error.sketch = replace(error.sketch, sums=sums)
+                raise
+            return replace(answer, sketch=replace(answer.sketch, sums=sums))
 
         self._change(job)
 
@@ -325,7 +384,7 @@ class SketchMode(QObject):
         else:
             self.picked = [thing]
         self.chosen_rule = None
-        self.message, self.clash = "", frozenset()
+        self.message, self.clash, self.fixes, self._attempt = "", frozenset(), [], None
 
     def key(self, event) -> bool:
         key = event.key()

@@ -4,6 +4,39 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 2C: rules that explain themselves, and the L-shaped bracket
+
+*2026-12-21 · [Datum 0.8.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.8.0)*
+
+![The L-shaped bracket: one side-view sketch pulled out to its width, with two holes on each flange](log/2c-l-bracket.png)
+
+**What works now**
+
+When a rule or size can't work with the others, Datum doesn't just turn them red any more. It tries taking each one out on its own and keeps only the ones that would settle it. Each gets a **Take out** button, with sizes first, because taking out a size is usually what I'd want. Pressing one makes my change after all, and one undo puts everything back. If the size is already set by the others, it says what it is: "Length of line 3 is already 28.2843 because of the other rules, so it can't be 50."
+
+![A size that fights the others, with the rules that could make room for it](log/2c-take-out.png)
+
+Trying each rule takes about a millisecond, so even the mounting plate's 17 rules take around 12 ms. Rules that only repeat others get a **Take out the repeat** button, and a named size that would break a sketch names the step and the rule that could go.
+
+The test part for the whole of stage 2 is the [L-shaped bracket](../examples/l-bracket.datum.json). It's one sketch of its side view: six lines and an arc for the rounded inside corner, which touches both inside walls. It's pulled out to its width and has two holes on each flange, centred on the flat part with sums such as `(thickness + inside_radius + depth) / 2`. It's drawn lying on its side, which is also how I'd print it, so the layers run round the bend instead of across it.
+
+![The bracket after height 60, depth 70, width 40, thickness 5 and inside_radius 8](log/2c-bracket-bigger.png)
+
+The checks change every size, one at a time and then all together, and find the four hole centres from the part itself. They match where the sums say, and the volume matches the sum by hand: the L, plus the fill in the corner, less four holes.
+
+**What went wrong**
+
+- **My first hole check measured the wrong thing.** A hole's curved wall can be split into two halves, and the middle of a half isn't on the hole's axis. The check now finds the circles at each end of the hole and takes the point halfway between.
+- **Old messages stayed on screen** after opening a different design, such as "It's a sketch now" from the one before. Opening a design clears them now.
+- **Too many suggestions.** For the plate, taking out any of nine rules would work. They're all true, but a list of nine isn't help, so the panel shows four, sizes first, and the rest stay red in the list.
+
+**What's missing**
+
+- When no single rule is to blame, Datum says so, but it can't suggest a pair yet.
+- I haven't printed the bracket.
+
+**Stage 2's tools are all out.** It's done when I've changed the bracket's sizes myself. Stage 3, the robotics toolbox, comes after I've answered which printer and which motors I have.
+
 ## 2B part 2: touching, symmetrical, centred
 
 *2026-12-20 · [Datum 0.7.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.7.0)*
@@ -36,7 +69,7 @@ The test part is a [pivot arm](../examples/pivot-arm.datum.json). It's one sketc
 - Make it a sketch can't carry over a named size for a slot or polygon's turn, or an outline's arc bulge. It says so and changes nothing.
 - I haven't printed the arm.
 
-**Next: 2C.** A way out when rules fight, and the L-shaped bracket that finishes stage 2.
+**Next: 2C.**
 
 ## 2B part 1: sketches with rules
 

@@ -38,6 +38,9 @@ TIPS = {
 }
 
 
+MOST_TAKE_OUTS = 4
+
+
 class SketchPanel(QWidget):
     tool_asked = Signal(object)  # "line", "arc", "circle"
     guide_asked = Signal()
@@ -45,6 +48,8 @@ class SketchPanel(QWidget):
     delete_asked = Signal()
     done_asked = Signal()
     cancel_asked = Signal()
+    take_out_asked = Signal(int)  # a rule to take out, to make room for the last change
+    repeat_asked = Signal()  # take out a rule that only repeats others
 
     def __init__(self, names):
         super().__init__()
@@ -75,6 +80,19 @@ class SketchPanel(QWidget):
         )
         self.guide.clicked.connect(lambda _=False: self.guide_asked.emit())
         tools.addWidget(self.guide)
+
+        # Made up front and reused, so they share the panel's width like the rest.
+        self.take_outs = []
+        for _ in range(MOST_TAKE_OUTS):
+            button = QPushButton()
+            button.clicked.connect(lambda _=False, b=button: self.take_out_asked.emit(b.number))
+            button.hide()
+            self.take_outs.append(button)
+        self.more = QLabel()
+        wrap(self.more)
+        self.repeat = QPushButton("Take out the repeat")
+        self.repeat.setToolTip("Delete the orange rule, which only says what others already do")
+        self.repeat.clicked.connect(self.repeat_asked)
 
         self.picked = QLabel()
         wrap(self.picked)
@@ -109,6 +127,10 @@ class SketchPanel(QWidget):
         layout.addWidget(self.status)
         layout.addLayout(tools)
         layout.addWidget(self.message)
+        for button in self.take_outs:
+            layout.addWidget(button)
+        layout.addWidget(self.more)
+        layout.addWidget(self.repeat)
         layout.addWidget(self.picked)
         layout.addLayout(grid)
         layout.addWidget(self.delete)
@@ -127,6 +149,17 @@ class SketchPanel(QWidget):
         self.status.setStyleSheet(f"color: {colour}; font-weight: bold")
         self.message.setText(mode.message)
         self.message.setVisible(bool(mode.message))
+        for place, button in enumerate(self.take_outs):
+            if place < len(mode.fixes):
+                button.number = mode.fixes[place]
+                words = describe_rule(mode._attempt.rule(button.number), mode._attempt)
+                button.setText(f"Take out: {words}")
+                button.setToolTip(f"Take out {words}, and make the change you just tried")
+            button.setVisible(place < len(mode.fixes))
+        left = len(mode.fixes) - MOST_TAKE_OUTS
+        self.more.setText(f"Or one of {left} more, shown in red below." if left > 0 else "")
+        self.more.setVisible(left > 0)
+        self.repeat.setVisible(bool(solved and solved.extra) and not mode.fixes)
         for name, button in self.tools.items():
             button.setChecked(mode.tool == name)
         pieces = [t for t in mode.picked if t[0] == "p"]

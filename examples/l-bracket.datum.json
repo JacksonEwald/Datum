@@ -1,0 +1,355 @@
+{
+  "format": "datum",
+  "version": 7,
+  "units": "mm",
+  "sizes": [
+    {
+      "name": "height",
+      "size": "40"
+    },
+    {
+      "name": "depth",
+      "size": "50"
+    },
+    {
+      "name": "width",
+      "size": "30"
+    },
+    {
+      "name": "thickness",
+      "size": "4"
+    },
+    {
+      "name": "inside_radius",
+      "size": "6"
+    },
+    {
+      "name": "hole",
+      "size": "4.5"
+    },
+    {
+      "name": "hole_gap",
+      "size": "15"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "sketch",
+      "name": "Side view",
+      "off": false,
+      "sums": {
+        "rules.10.value": "height",
+        "rules.11.value": "thickness",
+        "rules.12.value": "thickness",
+        "rules.15.value": "inside_radius",
+        "rules.9.value": "depth"
+      },
+      "id": 1,
+      "spots": [
+        {
+          "number": 1,
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "number": 2,
+          "x": 50.0,
+          "y": 0.0
+        },
+        {
+          "number": 3,
+          "x": 50.0,
+          "y": 4.0
+        },
+        {
+          "number": 4,
+          "x": 10.0,
+          "y": 4.0
+        },
+        {
+          "number": 5,
+          "x": 4.0,
+          "y": 10.0
+        },
+        {
+          "number": 6,
+          "x": 4.0,
+          "y": 40.0
+        },
+        {
+          "number": 7,
+          "x": 0.0,
+          "y": 40.0
+        },
+        {
+          "number": 8,
+          "x": 10.0,
+          "y": 10.0
+        }
+      ],
+      "pieces": [
+        {
+          "number": 1,
+          "kind": "line",
+          "spots": [
+            1,
+            2
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 2,
+          "kind": "line",
+          "spots": [
+            2,
+            3
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 3,
+          "kind": "line",
+          "spots": [
+            3,
+            4
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 4,
+          "kind": "arc",
+          "spots": [
+            8,
+            5,
+            4
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 5,
+          "kind": "line",
+          "spots": [
+            5,
+            6
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 6,
+          "kind": "line",
+          "spots": [
+            6,
+            7
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 7,
+          "kind": "line",
+          "spots": [
+            7,
+            1
+          ],
+          "radius": 0.0,
+          "guide": false
+        }
+      ],
+      "rules": [
+        {
+          "number": 1,
+          "kind": "x",
+          "things": [
+            "s1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 2,
+          "kind": "y",
+          "things": [
+            "s1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 3,
+          "kind": "horizontal",
+          "things": [
+            "p1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 4,
+          "kind": "horizontal",
+          "things": [
+            "p3"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 5,
+          "kind": "horizontal",
+          "things": [
+            "p6"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 6,
+          "kind": "vertical",
+          "things": [
+            "p2"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 7,
+          "kind": "vertical",
+          "things": [
+            "p5"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 8,
+          "kind": "vertical",
+          "things": [
+            "p7"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 9,
+          "kind": "length",
+          "things": [
+            "p1"
+          ],
+          "value": 50.0
+        },
+        {
+          "number": 10,
+          "kind": "length",
+          "things": [
+            "p7"
+          ],
+          "value": 40.0
+        },
+        {
+          "number": 11,
+          "kind": "length",
+          "things": [
+            "p2"
+          ],
+          "value": 4.0
+        },
+        {
+          "number": 12,
+          "kind": "length",
+          "things": [
+            "p6"
+          ],
+          "value": 4.0
+        },
+        {
+          "number": 13,
+          "kind": "touching",
+          "things": [
+            "p3",
+            "p4"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 14,
+          "kind": "touching",
+          "things": [
+            "p5",
+            "p4"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 15,
+          "kind": "radius",
+          "things": [
+            "p4"
+          ],
+          "value": 6.0
+        }
+      ],
+      "on": null
+    },
+    {
+      "kind": "pull",
+      "name": "Bracket",
+      "off": false,
+      "sums": {
+        "height": "width"
+      },
+      "id": 2,
+      "sketch": 1,
+      "height": 30.0
+    },
+    {
+      "kind": "holes",
+      "name": "Base holes",
+      "off": false,
+      "sums": {
+        "diameter": "hole",
+        "spacing_y": "hole_gap",
+        "x": "(thickness + inside_radius + depth) / 2",
+        "y": "width / 2"
+      },
+      "id": 3,
+      "diameter": 4.5,
+      "through": true,
+      "depth": 3.0,
+      "columns": 1,
+      "rows": 2,
+      "spacing_x": 30.0,
+      "spacing_y": 15.0,
+      "x": 30.0,
+      "y": 15.0,
+      "on": {
+        "names": [
+          "2.side-3"
+        ],
+        "label": "Back"
+      }
+    },
+    {
+      "kind": "holes",
+      "name": "Upright holes",
+      "off": false,
+      "sums": {
+        "diameter": "hole",
+        "spacing_y": "hole_gap",
+        "x": "(thickness + inside_radius + height) / 2",
+        "y": "width / 2"
+      },
+      "id": 4,
+      "diameter": 4.5,
+      "through": true,
+      "depth": 3.0,
+      "columns": 1,
+      "rows": 2,
+      "spacing_x": 30.0,
+      "spacing_y": 15.0,
+      "x": 25.0,
+      "y": 15.0,
+      "on": {
+        "names": [
+          "2.side-7"
+        ],
+        "label": "Left"
+      }
+    }
+  ]
+}

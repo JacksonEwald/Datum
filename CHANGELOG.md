@@ -1,5 +1,21 @@
 # What's new in Datum
 
+## 0.8.0
+
+When rules fight, Datum now tells you which one to take out.
+
+- **Take out a rule.** If a rule or size can't work with the others, Datum tries taking each one out and offers only the ones that would settle it, with a **Take out** button each. Sizes come first, because taking out a size is usually what you want. Press one and your change goes through. One undo puts everything back.
+- **It says what the size is now.** For example: "Length of line 3 is already 28.2843 because of the other rules, so it can't be 50."
+- **Take out the repeat.** An orange rule, which only says what others already do, has its own button.
+- **Named sizes** that would break a sketch name the step, and which rule could go. Nothing changes until it works.
+- Opening a design clears messages about the one before.
+
+Try the new [L-shaped bracket](https://github.com/JacksonEwald/Datum/blob/main/examples/l-bracket.datum.json), the test part for stage 2. Change `height`, `depth`, `width`, `thickness` or `inside_radius` in Named sizes, and the holes stay centred on their flanges while the rounded inside corner keeps touching both walls. It's drawn lying on its side, which is also the strongest way to print it.
+
+Designs from 0.7.0 open the same, and designs saved in 0.8.0 open in 0.7.0 too.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.8.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.7.0
 
 Three new rules for sketches, and older shapes can become sketches.

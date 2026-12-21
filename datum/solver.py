@@ -26,11 +26,17 @@ LONGEST = 10  # seconds
 
 
 class Clash(DesignError):
-    """Rules that can't all be true together. `rules` are their numbers."""
+    """Rules that can't all be true together. `rules` are their numbers.
 
-    def __init__(self, message, rules=()):
+    `fixes` are the rules that would each put it right if taken out on their own,
+    and `sketch` is the sketch that was tried, so one of them can be.
+    """
+
+    def __init__(self, message, rules=(), fixes=(), sketch=None):
         super().__init__(message)
         self.rules = frozenset(rules)
+        self.fixes = tuple(fixes)
+        self.sketch = sketch
 
 
 @dataclass(frozen=True)
@@ -331,16 +337,11 @@ def _work(sketch, keep=(), look=True):
     clashing = {problem.tags[t] for t in diagnosis.conflicting if t in problem.tags}
     if not good or clashing:
         if not keep:
-            return "no", CANT, sorted(clashing)
+            return "no", CANT, sorted(clashing), _fixes(sketch, clashing)
         return "no", "That can't move there.", []
-    answer = problem.answer()
-    before, after = _turns(sketch), _turns(answer)
-    if any(before[k] and after.get(k) and before[k] != after[k] for k in before):
-        return "no", FLIPPED, []
-    try:
-        answer.check()
-    except DesignError as error:
-        return "no", str(error), []
+    answer = _checked(sketch, problem)
+    if isinstance(answer, str):
+        return "no", answer, []
     if keep:  # while dragging, only where things go matters
         return "ok", Solved(answer)
     problem = _Problem(answer)  # look at the answer itself, without the drag
@@ -353,6 +354,39 @@ def _work(sketch, keep=(), look=True):
         problem.fixed(free) if look else frozenset(),
         frozenset(problem.tags[t] for t in extra if t in problem.tags),
     )
+
+
+def _checked(sketch, problem):
+    """The answer, or what's wrong with it: a corner turned inside out, or a piece
+    too small to make."""
+    answer = problem.answer()
+    before, after = _turns(sketch), _turns(answer)
+    if any(before[k] and after.get(k) and before[k] != after[k] for k in before):
+        return FLIPPED
+    try:
+        answer.check()
+    except DesignError as error:
+        return str(error)
+    return answer
+
+
+MOST_TO_TRY = 300  # rules; past this, finding which one to take out would be slow
+
+
+def _fixes(sketch, clashing) -> list[int]:
+    """The rules that would each put it right if taken out on their own. Tries the
+    ones the solver says are fighting, or every rule if it couldn't say."""
+    numbers = sorted(clashing) or [r.number for r in sketch.rules]
+    if len(numbers) > MOST_TO_TRY:
+        return []
+    found = []
+    for number in numbers:
+        fewer = replace(sketch, rules=tuple(r for r in sketch.rules if r.number != number))
+        problem = _Problem(fewer)
+        good, diagnosis = problem.solve()
+        if good and not diagnosis.conflicting and not isinstance(_checked(fewer, problem), str):
+            found.append(number)
+    return found
 
 
 # --- the separate process ----------------------------------------------------------------
@@ -450,11 +484,15 @@ def solve(sketch, keep=(), look=True) -> Solved:
         answer = _work(*asked)
     if answer[0] == "ok":
         return answer[1]
-    _, message, rules = answer
-    if rules:
+    _, message, rules, *rest = answer
+    fixes = rest[0] if rest else []
+    if fixes:
+        names = in_words([describe_rule(sketch.rule(n), sketch) for n in fixes], most=4)
+        message = f"These rules can't all be true. Taking out any one of these would fix it: {names}."
+    elif rules:
         names = in_words([describe_rule(sketch.rule(n), sketch) for n in rules])
         message = f"These rules can't all be true: {names}."
-    raise Clash(message, rules)
+    raise Clash(message, rules, fixes, sketch)
 
 
 # --- words ---------------------------------------------------------------------------
@@ -493,8 +531,8 @@ def describe_rule(rule, sketch) -> str:
     return f"{title}: {things}"
 
 
-def in_words(things) -> str:
+def in_words(things, most=6) -> str:
     things = list(things)
-    if len(things) > 6:
-        things = [*things[:5], f"{len(things) - 5} more"]
+    if len(things) > most:
+        things = [*things[:most - 1], f"{len(things) - most + 1} more"]
     return things[0] if len(things) == 1 else f"{', '.join(things[:-1])} and {things[-1]}"

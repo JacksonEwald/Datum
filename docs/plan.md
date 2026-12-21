@@ -1,6 +1,6 @@
 # Datum: the plan
 
-*Written 2026-12-16, last updated 2026-12-20 for Datum 0.7.0.*
+*Written 2026-12-16, last updated 2026-12-21 for Datum 0.8.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.7.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.8.0** (2026-12-21) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
@@ -19,16 +19,17 @@
 | 2A | Named sizes and sums | Done, 0.5.0 |
 | 2B part 1 | Sketches with rules | Done, 0.6.0 |
 | 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Done, 0.7.0 |
-| 2C | Rules that explain themselves, and the L-shaped bracket | Next |
-| 3 to 5 | Robotics toolbox, assemblies, gears | Planned |
+| 2C | Rules that explain themselves, and the L-shaped bracket | Done, 0.8.0 |
+| 3 to 5 | Robotics toolbox, assemblies, gears | Planned. Stage 3 is next |
 
-**What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part.
+**What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part. Shapes can be drawn as sketches held together by rules, such as the [L-shaped bracket](../examples/l-bracket.datum.json).
 
 **What's still open**
 
 - Stage 1 isn't finished until I've designed my own case with it. See [Next](#next).
 - I haven't printed the case, lid or motor plate in the examples. They're only proven on screen.
-- When rules fight, Datum names them but doesn't yet say which one to remove. That's 2C.
+- Stage 2's tools are all out, and it's done when I've changed the bracket's sizes myself.
+- When taking out any single rule isn't enough to settle a fight, Datum says so but can't yet suggest a pair.
 - Make it a sketch can't carry over a named size for a slot or polygon's turn, or an outline's arc bulge. It says so and changes nothing.
 
 ## The goal
@@ -186,14 +187,19 @@ Shown on: the [pivot arm](../examples/pivot-arm.datum.json), two round ends join
 
 The quick shapes stay, and older designs still open. The solver is `planegcs`, FreeCAD's sketch solver, and it runs in its own process like the geometry, so a crash in it can't close Datum.
 
-**2C, rules that explain themselves: planned as 0.8.0, next**
+**2C, rules that explain themselves: done in 0.8.0**
 
-- Clear messages when two rules fight each other, with a way to remove one of them
+- When rules fight, Datum tries taking each one out and offers only the ones that would settle it, sizes first, with a **Take out** button each. One undo brings everything back
+- If a size is already set by the other rules, it says what it is now
+- A rule that only repeats others gets a **Take out the repeat** button
+- A named size that would break a sketch names the step, and which rule could go
 - The L-shaped bracket
+
+Shown on: the [L-shaped bracket](../examples/l-bracket.datum.json), one side-view sketch with a rounded inside corner that touches both walls, pulled out to its width, with two holes centred on each flange. It's drawn lying on its side, which is also the strongest way to print it.
 
 **Test part for the whole stage:** an L-shaped bracket with mounting holes, a rounded inside corner, and a height, width and thickness I can change.
 
-**Done when:** I change the bracket's sizes, and the holes and rounded corner stay where they belong.
+**Done when:** I change the bracket's sizes, and the holes and rounded corner stay where they belong. The checks already do this with every size: the hole centres and the volume match the sums by hand. What's left is trying it myself.
 
 ### Stage 3: robotics toolbox
 
@@ -275,10 +281,12 @@ The lab can test the geometry, the step list and saving. GitHub's Windows machin
 1. Which 3D printer and slicer am I using? This sets the maximum part size and the hole correction.
 2. Which servos, motors or boards do I already have? The toolbox should start with those.
 
-Neither blocks stage 1 or 2. Stage 3 needs both.
+Neither blocks stage 1 or 2. Stage 3 needs both, so I'll answer them before it starts.
 
 ## Next
 
 Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD.
 
-The next build is 2C: when rules fight, a way to remove one of them, and the L-shaped bracket that finishes stage 2.
+Then change the L-shaped bracket's sizes myself to finish stage 2.
+
+The next build is stage 3, the robotics toolbox. It needs my answers to the two questions above first.
