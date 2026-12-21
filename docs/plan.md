@@ -20,7 +20,10 @@
 | 2B part 1 | Sketches with rules | Done, 0.6.0 |
 | 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Done, 0.7.0 |
 | 2C | Rules that explain themselves, and the L-shaped bracket | Done, 0.8.0 |
-| 3 to 5 | Robotics toolbox, assemblies, gears | Planned. Stage 3 is next |
+| 3A | Screw holes, countersinks, nut pockets, insert holes, printer correction | Next, planned as 0.9.0 |
+| 3B | NEMA 17 and servo mounts, 608 bearing seat | Planned, 0.10.0 |
+| 3C | The servo mount | Planned, 0.11.0 |
+| 4 and 5 | Assemblies, gears | Planned |
 
 **What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part. Shapes can be drawn as sketches held together by rules, such as the [L-shaped bracket](../examples/l-bracket.datum.json).
 
@@ -203,11 +206,27 @@ Shown on: the [L-shaped bracket](../examples/l-bracket.datum.json), one side-vie
 
 ### Stage 3: robotics toolbox
 
-- Screw holes M2 to M5: clearance, countersunk, and nut pockets
-- Heat-set insert holes
-- Bearing seats, starting with the 608 (8 mm bore, 22 mm outside, 7 mm wide)
-- Motor mounts: NEMA 17 (31 mm hole spacing) and common hobby servos
-- A fit setting, and a correction for my own printer
+Too big for one build, so it's split into three, the same way as stage 2. I don't have a printer or any motors yet, so it starts with the most common parts and standard sizes.
+
+**3A, screw holes: planned as 0.9.0, next**
+
+- The Holes step gets a screw choice: M2, M2.5, M3, M4 or M5, with a close, normal or loose fit. The hole size comes from the ISO 273 table below
+- Countersunk holes for flat-head screws, and hex nut pockets
+- Heat-set insert holes for M2 to M5
+- A printer correction setting, 0 mm until I have a printer
+- A hole test plate with every size, ready to print when I have a printer
+
+**3B, motors and bearings: planned as 0.10.0**
+
+- NEMA 17 mount: four M3 holes 31 mm apart, and the opening for the motor's centre boss
+- SG90 and MG996R servo cutouts with their screw holes
+- A 608 bearing seat (8 mm bore, 22 mm outside, 7 mm wide) with a press fit
+
+**3C, the servo mount: planned as 0.11.0**
+
+- The test part below, made only with the toolbox, and the build log entry that finishes stage 3
+
+Each part needs its own "begin build", and gets the same testing as stage 2: tests, window checks on both screen sizes, the Windows trial and a look at the screenshots before it's released.
 
 Starting sizes for screw clearance holes (ISO 273, in mm):
 
@@ -289,4 +308,4 @@ Finish stage 1 myself: design a case in Datum, change its outside size and wall 
 
 Then change the L-shaped bracket's sizes myself to finish stage 2.
 
-The next build is stage 3, the robotics toolbox. It needs my answers to the two questions above first.
+The next build is 3A: screw holes, countersinks, nut pockets, insert holes and the printer correction setting.
