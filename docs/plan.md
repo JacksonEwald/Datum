@@ -278,10 +278,10 @@ The lab can test the geometry, the step list and saving. GitHub's Windows machin
 
 ## Questions for me
 
-1. Which 3D printer and slicer am I using? This sets the maximum part size and the hole correction.
+1. Which 3D printer and slicer am I using? **Answered 2026-12-20: neither yet.** So stage 3 starts from standard sizes: the ISO 273 clearance holes above, and a printer correction of 0 mm that I can set once I have a printer and have printed the test piece. The biggest part size isn't limited for now. To check STL files before then, I can use a free slicer such as PrusaSlicer with any printer picked. It doesn't need a real printer.
 2. Which servos, motors or boards do I already have? The toolbox should start with those.
 
-Neither blocks stage 1 or 2. Stage 3 needs both, so I'll answer them before it starts.
+Neither blocks stage 1 or 2. Stage 3 needs the second answer before it starts.
 
 ## Next
 
