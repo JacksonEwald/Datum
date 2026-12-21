@@ -6,6 +6,7 @@ here knows about the window, which keeps it easy to test.
 
 import math
 from dataclasses import replace
+from itertools import permutations
 
 from datum.errors import DesignError
 from datum.model import RULE_LIMITS, RULES, Piece, Rule, Sketch, Spot, fits
@@ -117,16 +118,15 @@ def _settle(sketch, check=True) -> Sketch:
 def choices(sketch, picked) -> list[str]:
     """The rules that can be about the picked things, in the order they're shown."""
     picked = tuple(picked)
-    found = []
-    for kind in RULES:
-        if any(fits(kind, order, sketch) for order in (picked, picked[::-1])):
-            found.append(kind)
-    return found
+    if len(picked) > 3:
+        return []
+    return [kind for kind in RULES if _ordered(kind, picked, sketch) is not None]
 
 
-def _ordered(kind, things, sketch) -> tuple:
+def _ordered(kind, things, sketch) -> tuple | None:
+    """The things in the order the rule takes them, whichever order they were picked in."""
     things = tuple(things)
-    return things if fits(kind, things, sketch) else things[::-1]
+    return next((o for o in permutations(things) if fits(kind, o, sketch)), None)
 
 
 def measure(kind, things, sketch) -> float:
@@ -186,7 +186,7 @@ def _off_line(spot, line) -> float:
 
 def add_rule(sketch, kind, things):
     """Returns the solved sketch, or raises Clash naming the rules that fight."""
-    things = _ordered(kind, things, sketch)
+    things = _ordered(kind, things, sketch) or tuple(things)
     if not fits(kind, things, sketch):
         raise DesignError(f"{RULES[kind][0]} doesn't work with what's picked.")
     if kind == "joined":
@@ -202,7 +202,19 @@ def add_rule(sketch, kind, things):
     rule = Rule(_next(sketch.rules), kind, things, value)
     if any(r.kind == kind and set(r.things) == set(things) for r in sketch.rules):
         raise DesignError("That rule is there already.")
-    return solve(replace(sketch, rules=(*sketch.rules, rule)))
+    return _solve_keeping_sizes(replace(sketch, rules=(*sketch.rules, rule)))
+
+
+def _solve_keeping_sizes(sketch):
+    """Try moving circles before making them bigger or smaller, because a circle
+    that touches a line should go to the line, not swell up to reach it."""
+    holds = tuple((f"r{p.number}", p.radius) for p in sketch.pieces if p.kind == "circle")
+    if holds:
+        try:
+            return solve(solve(sketch, keep=holds).sketch)
+        except Clash:
+            pass
+    return solve(sketch)
 
 
 def _join(sketch, keep, gone):

@@ -1,0 +1,382 @@
+{
+  "format": "datum",
+  "version": 7,
+  "units": "mm",
+  "sizes": [
+    {
+      "name": "arm_length",
+      "size": "60"
+    },
+    {
+      "name": "big_end",
+      "size": "24"
+    },
+    {
+      "name": "small_end",
+      "size": "14"
+    },
+    {
+      "name": "pivot_hole",
+      "size": "8"
+    },
+    {
+      "name": "end_hole",
+      "size": "4"
+    },
+    {
+      "name": "middle_hole",
+      "size": "6"
+    },
+    {
+      "name": "screw_hole",
+      "size": "2"
+    },
+    {
+      "name": "screw_gap",
+      "size": "16"
+    },
+    {
+      "name": "thickness",
+      "size": "6"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "sketch",
+      "name": "Arm outline",
+      "off": false,
+      "sums": {
+        "rules.11.value": "pivot_hole",
+        "rules.12.value": "end_hole",
+        "rules.14.value": "middle_hole",
+        "rules.15.value": "screw_hole",
+        "rules.18.value": "screw_gap",
+        "rules.4.value": "arm_length",
+        "rules.5.value": "big_end",
+        "rules.6.value": "small_end"
+      },
+      "id": 1,
+      "spots": [
+        {
+          "number": 1,
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "number": 2,
+          "x": 60.0,
+          "y": 0.0
+        },
+        {
+          "number": 3,
+          "x": 1.0,
+          "y": 11.958260743
+        },
+        {
+          "number": 4,
+          "x": 60.583333333,
+          "y": 6.9756521
+        },
+        {
+          "number": 5,
+          "x": 1.0,
+          "y": -11.958260743
+        },
+        {
+          "number": 6,
+          "x": 60.583333333,
+          "y": -6.9756521
+        },
+        {
+          "number": 7,
+          "x": 30.0,
+          "y": 0.0
+        },
+        {
+          "number": 8,
+          "x": 0.0,
+          "y": 8.0
+        },
+        {
+          "number": 9,
+          "x": 0.0,
+          "y": -8.0
+        }
+      ],
+      "pieces": [
+        {
+          "number": 1,
+          "kind": "arc",
+          "spots": [
+            1,
+            3,
+            5
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 2,
+          "kind": "line",
+          "spots": [
+            3,
+            4
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 3,
+          "kind": "arc",
+          "spots": [
+            2,
+            6,
+            4
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 4,
+          "kind": "line",
+          "spots": [
+            6,
+            5
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 5,
+          "kind": "line",
+          "spots": [
+            1,
+            2
+          ],
+          "radius": 0.0,
+          "guide": true
+        },
+        {
+          "number": 6,
+          "kind": "circle",
+          "spots": [
+            1
+          ],
+          "radius": 4.0,
+          "guide": false
+        },
+        {
+          "number": 7,
+          "kind": "circle",
+          "spots": [
+            2
+          ],
+          "radius": 2.0,
+          "guide": false
+        },
+        {
+          "number": 8,
+          "kind": "circle",
+          "spots": [
+            7
+          ],
+          "radius": 3.0,
+          "guide": false
+        },
+        {
+          "number": 9,
+          "kind": "circle",
+          "spots": [
+            8
+          ],
+          "radius": 1.0,
+          "guide": false
+        },
+        {
+          "number": 10,
+          "kind": "circle",
+          "spots": [
+            9
+          ],
+          "radius": 1.0,
+          "guide": false
+        }
+      ],
+      "rules": [
+        {
+          "number": 1,
+          "kind": "x",
+          "things": [
+            "s1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 2,
+          "kind": "y",
+          "things": [
+            "s1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 3,
+          "kind": "horizontal",
+          "things": [
+            "p5"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 4,
+          "kind": "length",
+          "things": [
+            "p5"
+          ],
+          "value": 60.0
+        },
+        {
+          "number": 5,
+          "kind": "diameter",
+          "things": [
+            "p1"
+          ],
+          "value": 24.0
+        },
+        {
+          "number": 6,
+          "kind": "diameter",
+          "things": [
+            "p3"
+          ],
+          "value": 14.0
+        },
+        {
+          "number": 7,
+          "kind": "touching",
+          "things": [
+            "p2",
+            "p1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 8,
+          "kind": "touching",
+          "things": [
+            "p2",
+            "p3"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 9,
+          "kind": "touching",
+          "things": [
+            "p4",
+            "p1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 10,
+          "kind": "touching",
+          "things": [
+            "p4",
+            "p3"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 11,
+          "kind": "diameter",
+          "things": [
+            "p6"
+          ],
+          "value": 8.0
+        },
+        {
+          "number": 12,
+          "kind": "diameter",
+          "things": [
+            "p7"
+          ],
+          "value": 4.0
+        },
+        {
+          "number": 13,
+          "kind": "centred",
+          "things": [
+            "p8",
+            "p5"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 14,
+          "kind": "diameter",
+          "things": [
+            "p8"
+          ],
+          "value": 6.0
+        },
+        {
+          "number": 15,
+          "kind": "diameter",
+          "things": [
+            "p9"
+          ],
+          "value": 2.0
+        },
+        {
+          "number": 16,
+          "kind": "equal",
+          "things": [
+            "p9",
+            "p10"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 17,
+          "kind": "symmetrical",
+          "things": [
+            "p9",
+            "p10",
+            "p5"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 18,
+          "kind": "distance",
+          "things": [
+            "p9",
+            "p10"
+          ],
+          "value": 16.0
+        },
+        {
+          "number": 19,
+          "kind": "x",
+          "things": [
+            "p9"
+          ],
+          "value": 0.0
+        }
+      ],
+      "on": null
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {
+        "height": "thickness"
+      },
+      "id": 2,
+      "sketch": 1,
+      "height": 6.0
+    }
+  ]
+}

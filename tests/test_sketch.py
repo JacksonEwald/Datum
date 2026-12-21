@@ -118,7 +118,7 @@ def test_rules_offered_for_what_is_picked():
     assert edit.choices(sketch, ["s1", "s3"]) == [
         "joined", "horizontal", "vertical", "width", "height", "distance"
     ]
-    assert edit.choices(sketch, ["p5", "p1"]) == ["distance"]
+    assert edit.choices(sketch, ["p5", "p1"]) == ["touching", "centred", "distance"]
     assert edit.choices(sketch, ["s1"]) == ["x", "y"]
 
 
@@ -426,7 +426,7 @@ def test_a_sketch_is_saved_and_opened_again(tmp_path):
     path = tmp_path / "plate.datum.json"
     doc.save(path)
     data = json.loads(path.read_text())
-    assert data["version"] == 6 and data["steps"][0]["kind"] == "sketch"
+    assert data["version"] == 7 and data["steps"][0]["kind"] == "sketch"
     again = Document.open(path)
     assert again.steps == doc.steps and again.sizes == doc.sizes
     assert volume(again) == pytest.approx(volume(doc))

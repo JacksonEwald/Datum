@@ -131,6 +131,15 @@ class _Problem:
             if a == "arc":
                 one, other = other, one
             return [s.equal_radius_ca(self.circles[one], self.arcs[other])]
+        if kind == "touching":
+            return [self._touching(*things)]
+        if kind == "symmetrical":
+            one, other, line = things
+            return [s.symmetric_line(self._centre(one), self._centre(other),
+                                            self.lines[int(line[1:])])]
+        if kind == "centred":
+            start, end = self._ends(things[1])
+            return [s.symmetric_point(start, end, self._centre(things[0]))]
         if kind == "length":
             return [s.p2p_distance(*self._ends(things[0]), fixed(size))]
         if kind in ("width", "height"):
@@ -161,6 +170,52 @@ class _Problem:
             add = s.coordinate_x if kind == "x" else s.coordinate_y
             return [add(self._centre(things[0]), fixed(size))]
         raise DesignError(f"Datum doesn't know the rule {kind}.")
+
+    def _touching(self, one, other):
+        """A point on a line or round, a line touching a round, or two rounds touching.
+        Whether a circle touches another from inside or outside is decided by how
+        they are now."""
+        s, sk = self.s, self.sketch
+        a, b = sk.thing_kind(one), sk.thing_kind(other)
+        n, m = int(one[1:]), int(other[1:])
+        if a == "point":
+            point = self.points[n]
+            if b == "line":
+                return s.point_on_line(point, self.lines[m])
+            if b == "circle":
+                return s.point_on_circle(point, self.circles[m])
+            return s.point_on_arc(point, self.arcs[m])
+        # Where a line or arc ends on the arc it touches, it's held at that point:
+        # square to the arc's radius there, or in line with both centres. Touching
+        # anywhere along it can't tell how far the end may slide, which leaves the
+        # solver guessing how free the sketch is.
+        joint = self._joint(n, m) if b == "arc" else None
+        if a == "arc" and joint is None:
+            joint = self._joint(m, n)
+            if joint is not None:
+                n, m = m, n
+        if joint is not None:
+            radius = s.add_line(self._centre(f"p{m}"), self.points[joint])
+            if a == "line":
+                return s.perpendicular(self.lines[n], radius)
+            return s.point_on_line(self._centre(f"p{n}"), radius)
+        if a == "line":
+            if b == "circle":
+                return s.tangent_line_circle(self.lines[n], self.circles[m])
+            return s.tangent_line_arc(self.lines[n], self.arcs[m])
+        if a == "arc" and b == "circle":
+            a, b, n, m = b, a, m, n
+        if a == b == "circle":
+            return s.tangent_circle_circle(self.circles[n], self.circles[m])
+        if a == "circle":
+            return s.tangent_circle_arc(self.circles[n], self.arcs[m])
+        return s.tangent_arc_arc(self.arcs[n], self.arcs[m])
+
+    def _joint(self, piece, arc):
+        """The point where a line or arc ends on an arc's end, if it does."""
+        ends = self.sketch.piece(piece).spots[-2:]
+        shared = set(ends) & set(self.sketch.piece(arc).spots[1:])
+        return min(shared) if len(shared) == 1 else None
 
     def _hold(self, thing, where) -> None:
         if thing.startswith("r"):  # the size of a circle
@@ -407,21 +462,29 @@ def solve(sketch, keep=(), look=True) -> Solved:
 
 def describe_thing(thing, sketch, centre=False) -> str:
     kind = sketch.thing_kind(thing)
-    if centre and kind in ("circle", "arc"):
+    if kind in ("line", "arc", "circle") and sketch.piece(int(thing[1:])).guide:
+        kind = f"guide {kind}"  # so it's clear it isn't part of the shape
+    if centre and kind and kind.endswith(("circle", "arc")):
         return f"centre of {kind} {thing[1:]}"
     if kind == "point":
         number = int(thing[1:])
         middle = next((p for p in sketch.pieces if p.kind != "line" and p.spots[0] == number), None)
         if middle is not None:
-            return f"centre of {middle.kind} {middle.number}"
+            guide = "guide " if middle.guide else ""
+            return f"centre of {guide}{middle.kind} {middle.number}"
     return f"{kind} {thing[1:]}" if kind else "something deleted"
 
 
 def describe_rule(rule, sketch) -> str:
     """"Length of line 3", or "Parallel: line 2 and line 5"."""
     title = RULES[rule.kind][0]
-    centre = rule.kind in ("x", "y")  # a circle's position is its centre
-    things = in_words([describe_thing(t, sketch, centre) for t in rule.things])
+    centre = rule.kind in ("x", "y", "symmetrical", "centred")  # a circle's centre
+    words = [describe_thing(t, sketch, centre) for t in rule.things]
+    if rule.kind == "symmetrical":
+        return f"{title}: {in_words(words[:2])} about {words[2]}"
+    if rule.kind == "centred":
+        return f"{title}: {words[0]} in the middle of {words[1]}"
+    things = in_words(words)
     if rule.kind in ("length", "diameter", "radius", "width", "height", "x", "y"):
         if len(rule.things) == 1:
             return f"{title} of {things}"

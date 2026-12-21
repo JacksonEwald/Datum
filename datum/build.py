@@ -254,14 +254,16 @@ def _must_not_cross(sides) -> None:
             if gap.Value() > 1e-6:
                 continue
             shared = []
-            if j == i + 1:
-                shared.append(one @ 1)
-            if i == 0 and j == count - 1:
-                shared.append(one @ 0)
+            if j == i + 1 or (i == 0 and j == count - 1):
+                # Whichever way round each side runs. Sides that meet smoothly, such as
+                # a line touching an arc, are within a hair of each other for a short
+                # way either side of the corner, so a little room is allowed there.
+                shared = [end for end in (one @ 0, one @ 1)
+                          if min((end - other @ 0).length, (end - other @ 1).length) < 1e-4]
             for n in range(1, gap.NbSolution() + 1):
                 spot = gap.PointOnShape1(n)
                 where = Vector(spot.X(), spot.Y(), spot.Z())
-                if all((where - corner).length > 1e-4 for corner in shared):
+                if all((where - corner).length > 0.01 for corner in shared):
                     raise crossing
 
 

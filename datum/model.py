@@ -21,7 +21,8 @@ from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 # 4 added names and switching off.
 # 5 added named sizes, and sums that use them. Older files still open.
 # 6 added sketches held together by rules.
-FORMAT_VERSION = 6
+# 7 added the touching, symmetrical and centred rules.
+FORMAT_VERSION = 7
 # Settings that older versions didn't have. Their steps get the normal value.
 ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5}
 
@@ -387,7 +388,8 @@ class Rule:
     """Something that must stay true, such as "line 3 is level" or "this is 40 mm".
 
     `things` are the points and pieces it's about: "s4" is point 4, "p2" is piece 2.
-    A circle or arc in a distance, X or Y means its centre.
+    A circle or arc in a distance, X, Y, symmetrical or centred means its centre.
+    Symmetrical is about two things and the line between them, in that order.
     """
 
     number: int
@@ -404,6 +406,11 @@ RULES = {
     "parallel": ("Parallel", [("line", "line")]),
     "square": ("Square", [("line", "line")]),
     "equal": ("Equal", [("line", "line"), ("round", "round")]),
+    "touching": (
+        "Touching", [("point", "line"), ("point", "round"), ("line", "round"), ("round", "round")]
+    ),
+    "symmetrical": ("Symmetrical", [("point", "point", "line"), ("round", "round", "line")]),
+    "centred": ("Centred", [("point", "line"), ("round", "line")]),
     "length": ("Length", [("line",)]),
     "width": ("Width", [("line",), ("point", "point"), ("round", "round")]),
     "height": ("Height", [("line",), ("point", "point"), ("round", "round")]),
@@ -1223,6 +1230,20 @@ class Document:
         new = _work_out_step(new, self.values)
         _check(new)
         self._set(new if s.id == step_id else s for s in self.steps)
+
+    def to_sketch(self, step_id) -> None:
+        """Turn an older shape into a sketch with rules. Steps that used its sides
+        are told their new names, so nothing after it changes."""
+        from datum.convert import as_sketch, renamed_step, renamer
+
+        old = self.step(step_id)
+        sketch, renames = as_sketch(old)
+        sums = tuple((setting, _tidy_sum(text, self.values)) for setting, text in sketch.sums)
+        new = replace(sketch, id=step_id, name=old.name, off=old.off, on=old.on, sums=sums)
+        new = _work_out_step(new, self.values)
+        _check(new)
+        rename = renamer({s.id for s in self.steps if s.works_on() == step_id}, renames)
+        self._set(new if s.id == step_id else renamed_step(s, rename) for s in self.steps)
 
     def delete(self, step_id) -> list:
         """Delete a step and anything that can't exist without it."""

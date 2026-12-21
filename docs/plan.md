@@ -1,6 +1,6 @@
 # Datum: the plan
 
-*Written 2026-12-16, last updated 2026-12-20 for Datum 0.6.0.*
+*Written 2026-12-16, last updated 2026-12-20 for Datum 0.7.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.6.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.7.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
@@ -18,8 +18,8 @@
 | 1D | Step names, switching off, moving, measuring | Done, 0.4.0 |
 | 2A | Named sizes and sums | Done, 0.5.0 |
 | 2B part 1 | Sketches with rules | Done, 0.6.0 |
-| 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Next |
-| 2C | Rules that explain themselves, and the L-shaped bracket | Planned |
+| 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Done, 0.7.0 |
+| 2C | Rules that explain themselves, and the L-shaped bracket | Next |
 | 3 to 5 | Robotics toolbox, assemblies, gears | Planned |
 
 **What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part.
@@ -28,7 +28,8 @@
 
 - Stage 1 isn't finished until I've designed my own case with it. See [Next](#next).
 - I haven't printed the case, lid or motor plate in the examples. They're only proven on screen.
-- A line can't be held touching a circle or another line yet, and nothing can be symmetrical or centred. That's 2B part 2.
+- When rules fight, Datum names them but doesn't yet say which one to remove. That's 2C.
+- Make it a sketch can't carry over a named size for a slot or polygon's turn, or an outline's arc bulge. It says so and changes nothing.
 
 ## The goal
 
@@ -161,7 +162,7 @@ Too big for one build, so it's split into three.
 
 Shown on: the [Raspberry Pi 4 case](../examples/raspberry-pi-4-case.datum.json), where the posts and openings now follow the floor.
 
-**2B, sketches with rules: part 1 done in 0.6.0**
+**2B, sketches with rules: done in 0.6.0 and 0.7.0**
 
 One sketch holds a whole shape, and the shape keeps its rules when a size changes. I draw it roughly, add rules and sizes, and drag whatever isn't fixed yet. A closed shape inside another becomes a hole. It's split into two releases, so I can try the new way of drawing before the harder rules go in.
 
@@ -176,14 +177,16 @@ One sketch holds a whole shape, and the shape keeps its rules when a size change
 
 Shown on: the [mounting plate](../examples/mounting-plate.datum.json), one sketch with a cut corner and two holes. Changing its named sizes reshapes it, and the holes stay where they belong.
 
-*Part 2, planned as 0.7.0: next*
+*Part 2: done in 0.7.0*
 
 - Shape rules: touching, symmetrical, centred
-- Turning an older shape into a smart sketch
+- Turning an older shape into a smart sketch: Rectangle, Circle, Slot, Polygon and Outline. It comes out fully fixed, its named sizes come along, and steps after it are told the new names of its sides
+
+Shown on: the [pivot arm](../examples/pivot-arm.datum.json), two round ends joined by sides that touch both, a hole centred between them, and two screw holes mirrored about the middle. Changing `arm_length` or `big_end` reshapes it, and the sides still touch both ends.
 
 The quick shapes stay, and older designs still open. The solver is `planegcs`, FreeCAD's sketch solver, and it runs in its own process like the geometry, so a crash in it can't close Datum.
 
-**2C, rules that explain themselves: planned as 0.8.0**
+**2C, rules that explain themselves: planned as 0.8.0, next**
 
 - Clear messages when two rules fight each other, with a way to remove one of them
 - The L-shaped bracket
@@ -239,6 +242,8 @@ Printed holes usually come out a little small, and every printer is different. I
 |---|---|
 | **Steps losing their face.** If step 5 rounds "that edge" and I change step 2, the program can lose track of which edge I meant. Every CAD program fights this, and it's the hardest problem here. | **Solved in 1B.** Each face is named by the step that made it and its job in that step, and an edge is where two named faces meet. The names are carried through every cut and round. If Datum isn't sure, it stops and asks me to pick again. It never guesses. |
 | **A sketch flipping.** Some rules have two right answers, such as an arc that could bulge either way. | **Done in 2B:** the solver starts from the shape as it is now, and if a corner or arc would still turn inside out, nothing changes |
+| **Touching where two things meet.** A line touching an arc right at its end leaves the solver unsure how free the sketch is. | **Done in 2B part 2:** where they share an end, the line is held square to the arc's radius there instead, the way FreeCAD does it |
+| **Later steps losing a face** when an older shape becomes a sketch, because its sides get new names | **Done in 2B part 2:** steps after it are told the new names. Every older shape in the examples turns into a sketch and the parts come out the same |
 | **Dragging feeling slow** once a sketch has rules | **Measured in 2B:** one solve takes about 0.2 ms, so it keeps up with the mouse |
 | **Rounded edges failing** on tricky shapes | Show which step failed and keep the last good part on screen |
 | **Slow rebuilds** on big parts | Save the result after each step, only redo what changed, and work in the background |
@@ -276,4 +281,4 @@ Neither blocks stage 1 or 2. Stage 3 needs both.
 
 Finish stage 1 myself: design a case in Datum, change its outside size and wall thickness, and open the STL in my slicer and the STEP file in FreeCAD.
 
-The next build is 2B part 2: touching, symmetrical and centred, and turning older shapes into sketches.
+The next build is 2C: when rules fight, a way to remove one of them, and the L-shaped bracket that finishes stage 2.

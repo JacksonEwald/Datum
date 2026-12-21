@@ -22,8 +22,8 @@ You need 64-bit Windows 10 or 11. On Linux, run it from the code (below).
 
 ## Making a part
 
-1. **Sketch** draws a whole shape at once: lines, arcs and circles, with any holes inside it. Click things to add rules such as horizontal, parallel, equal or a length, and the sketch turns green when nothing can move. See [below](#sketches-with-rules).
-2. Or pick **Rectangle**, **Circle**, **Slot** or **Polygon** and drag on the ground. To draw on the part, click one of its flat faces first. Then type the exact sizes on the right. Enter places a shape without the mouse.
+1. **Sketch** draws a whole shape at once: lines, arcs and circles, with any holes inside it. Click things to add rules such as horizontal, parallel, touching or a length, and the sketch turns green when nothing can move. See [below](#sketches-with-rules).
+2. Or pick **Rectangle**, **Circle**, **Slot** or **Polygon** and drag on the ground. **Make it a sketch** turns one of these into a sketch later, with the same shape and sizes. To draw on the part, click one of its flat faces first. Then type the exact sizes on the right. Enter places a shape without the mouse.
 3. **Line** and **Arc** make any other shape, one corner at a time. Click the first corner again to finish. A **Guide** is a line to draw against that never becomes part of the solid.
 4. **Pull** turns the shape into a solid. **Pocket** cuts it into the part instead.
 5. **Holes** drills one hole, or a pattern: 2 columns and 2 rows makes four.
@@ -46,9 +46,19 @@ Press **Sketch** (Q), then click out the shape with **Line**, **Arc** or **Circl
 | Orange | A rule that only repeats what others already say |
 | Red | Rules that can't all be true. Nothing changed |
 
+Three rules hold things in place against each other:
+
+| Rule | Pick | What it holds |
+|---|---|---|
+| Touching | A point and a line or circle, a line and a circle or arc, or two circles | The point stays on it, or they touch. Circles touch from inside or outside, whichever they do now |
+| Symmetrical | Two points or circles, and a line | They stay mirrored across the line |
+| Centred | A point or circle, and a line | It stays in the middle of the line |
+
 Press **Done** or Enter to put it in the design. A closed shape inside another becomes a hole.
 
-Want something to take apart? Open the [mounting plate](examples/mounting-plate.datum.json), a sketch held together by rules, or the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change `wall_thickness` in both, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.
+Drew it with Rectangle or another quick shape? Click the step and press **Make it a sketch**. The shape stays the same, held by rules, and its named sizes come along. Steps after it, such as a rounded edge, keep working.
+
+Want something to take apart? Open the [pivot arm](examples/pivot-arm.datum.json), with round ends that the sides touch, and change `arm_length` or `big_end`. Or the [mounting plate](examples/mounting-plate.datum.json), a sketch held together by rules, or the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change `wall_thickness` in both, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.
 
 If a step can't work, Datum says which one and why, and keeps the last good part on screen. If a step needs one that's switched off or deleted, only the steps that need it are left out.
 
@@ -88,7 +98,7 @@ A *datum* is the reference point or surface that engineers measure everything el
 | Stage | What it adds | Test part | Status |
 |---|---|---|---|
 | 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing, mirroring, measuring | Electronics case, motor plate | **All the tools are out** (0.4.0). It's done when I've designed a case with them myself |
-| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | **Named sizes** (0.5.0) and **sketches with rules** (0.6.0) are out. Touching, symmetrical and centred are next |
+| 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | **Named sizes** (0.5.0), **sketches with rules** (0.6.0), and **touching, symmetrical, centred and Make it a sketch** (0.7.0) are out. Rules that explain themselves are next |
 | 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
 | 5 | Gears and print checks | Gear pair that turns | Planned |
@@ -113,6 +123,7 @@ python3 -m venv .venv
 | `datum/sums.py` | Works out sums such as `2 * wall_thickness` |
 | `datum/solver.py` | Keeps a sketch's rules true, using FreeCAD's sketch solver in its own process |
 | `datum/sketch_edit.py` | Drawing in a sketch, adding rules, deleting |
+| `datum/convert.py` | Make it a sketch: an older shape as a sketch with rules, and new names for its sides |
 | `datum/sketch_mode.py`, `datum/sketch_panel.py` | Sketch mode: the mouse, the colours and the side panel |
 | `datum/build.py` | Turns the steps into a solid, and writes STL files |
 | `datum/draw.py`, `datum/sketcher.py` | Drawing with the mouse, and snapping |

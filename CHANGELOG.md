@@ -1,5 +1,25 @@
 # What's new in Datum
 
+## 0.7.0
+
+Three new rules for sketches, and older shapes can become sketches.
+
+- **Touching.** Keep a point on a line or circle, a line touching a circle or arc, or two circles touching. A circle moves to the line rather than growing to reach it, and two circles touch from inside or outside, whichever they do now.
+- **Symmetrical.** Pick two points or circles, then a line, and they stay mirrored across it.
+- **Centred.** Keep a point or circle in the middle of a line.
+- **Make it a sketch.** Click a Rectangle, Circle, Slot, Polygon or Outline in the step list and press the button. You get the same shape as a sketch, fully fixed by rules, with its named sizes. Steps after it, such as a rounded edge, keep working. Undo turns it back.
+- Rules about guides now say so, such as "Centred: centre of circle 5 in the middle of guide line 2".
+
+**Fixed**
+
+- A sketch drawn clockwise with an arc in it, such as a shape with rounded ends, was wrongly called "crosses itself".
+
+Try the new [pivot arm](https://github.com/JacksonEwald/Datum/blob/main/examples/pivot-arm.datum.json): change `arm_length` or `big_end` in Named sizes, and the sides still touch both ends.
+
+Designs from older versions still open. Designs saved in 0.7.0 won't open in older versions.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.7.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.6.0
 
 Draw a whole shape as one sketch, and hold it together with rules.

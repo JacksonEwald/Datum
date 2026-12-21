@@ -4,6 +4,40 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 2B part 2: touching, symmetrical, centred
+
+*2026-12-20 · [Datum 0.7.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.7.0)*
+
+![The pivot arm: two round ends, sides that touch both, a hole in the middle and two screw holes](log/2b2-pivot-arm.png)
+
+**What works now**
+
+Three new rules. **Touching** keeps a point on a line or circle, a line touching a circle or arc, or two circles touching. **Symmetrical** keeps two points or circles mirrored across a line. **Centred** keeps a point or circle in the middle of a line.
+
+![A circle touching a line, two circles mirrored about a guide, and one centred on it](log/2b2-rules.png)
+
+The test part is a [pivot arm](../examples/pivot-arm.datum.json). It's one sketch: two round ends, two sides that touch both ends, a pivot hole, a hole centred between the ends and two screw holes mirrored about the middle. Its sizes are named, so I can change `arm_length` or `big_end` and the sides still touch both ends. The checks work out its volume by hand, from the shape around two circles less the holes, and it matches to a hundredth of a mm³, before and after the change.
+
+**Make it a sketch** turns an older Rectangle, Circle, Slot, Polygon or Outline into a sketch. It comes out the same shape, fully fixed by rules, with its named sizes. A rectangle gets a small guide circle in its middle, so it stays centred when its width changes. I turned every older shape in all the examples into sketches, and every part came out exactly the same.
+
+![A rectangle turned into a sketch, with the rounded corner after it still in place](log/2b2-made-a-sketch.png)
+
+**What went wrong**
+
+- **A level slot showed as able to move 4 ways when it couldn't.** Where a line touches an arc right at its end, the usual touching maths goes flat, and the solver can't tell the end is stuck. FreeCAD has the same problem and handles it by holding the line square to the arc's radius at that point, so I do that too. A turned slot never showed it, which is why it needed a level one to find.
+- **A circle touching a line swelled up to reach it** instead of moving there. Datum now tries keeping circle sizes first.
+- **Rounded edges lost track of their faces** when the rectangle under them became a sketch. A rounded face is named after the two sides it joins, sorted, and renaming the sides put them out of order. They're sorted again after renaming.
+- **The arm was refused as "crosses itself".** The check expected every side to run the same way round the shape, but arcs always run anticlockwise. That was in 0.6.0 too: a shape with rounded ends drawn clockwise was refused. It's fixed, with a test.
+- **The side panel crashed quietly** after Make it a sketch, because the step kept its number but changed kind, and Undo stayed greyed out. It only showed in the log, so the window checks now fail if any error happens out of sight.
+
+**What's missing**
+
+- When rules fight, Datum names them but doesn't say which one to remove.
+- Make it a sketch can't carry over a named size for a slot or polygon's turn, or an outline's arc bulge. It says so and changes nothing.
+- I haven't printed the arm.
+
+**Next: 2C.** A way out when rules fight, and the L-shaped bracket that finishes stage 2.
+
 ## 2B part 1: sketches with rules
 
 *2026-12-20 · [Datum 0.6.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.6.0)*
@@ -42,7 +76,7 @@ Some rules have two right answers, such as an arc that could bulge either way. T
 - An older Rectangle or Outline can't be turned into a sketch yet.
 - When rules fight, Datum names them, but it doesn't suggest which one to remove. That's 2C.
 
-**Next: 2B part 2.** Touching, symmetrical and centred, and turning older shapes into sketches.
+**Next: 2B part 2.**
 
 ## 2A: named sizes
 

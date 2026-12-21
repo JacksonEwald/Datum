@@ -5,6 +5,7 @@ The packaged Windows program runs this too, before I download it.
 """
 
 import math
+import sys
 import traceback
 from pathlib import Path
 
@@ -985,6 +986,230 @@ def _smart_sketch(tools) -> None:
     check("and makes the same part", abs(made - volume(100, 60, 20, 8)) < 0.01, f"{made:.2f} mm³")
 
 
+def pivot_arm() -> Document:
+    """The stage 2B part 2 test part: two round ends joined by lines that touch both,
+    a hole centred between them, and two screw holes mirrored about the middle.
+    The same as examples/pivot-arm.datum.json, made here because the installed
+    program doesn't come with the examples."""
+    from datum import sketch_edit as edit
+    from datum.model import Pull, Sketch
+
+    doc = Document()
+    for name, text in (("arm_length", "60"), ("big_end", "24"), ("small_end", "14"),
+                       ("pivot_hole", "8"), ("end_hole", "4"), ("middle_hole", "6"),
+                       ("screw_hole", "2"), ("screw_gap", "16"), ("thickness", "6")):
+        doc.add_size(name, text)
+    d, big, small = 60, 12, 7
+    s = (big - small) / d
+    c = math.sqrt(1 - s * s)
+    sketch = Sketch(id=1)
+
+    def spot(x, y):
+        nonlocal sketch
+        sketch, number = edit.add_spot(sketch, x, y)
+        return number
+
+    def piece(kind, spots, radius=0.0, guide=False):
+        nonlocal sketch
+        sketch, number = edit._add_piece(sketch, kind, spots, guide, radius)
+        return f"p{number}"
+
+    pivot_at, end_at = spot(0, 0), spot(d, 0)
+    top_big, top_small = spot(big * s, big * c), spot(d + small * s, small * c)
+    low_big, low_small = spot(big * s, -big * c), spot(d + small * s, -small * c)
+    big_end = piece("arc", (pivot_at, top_big, low_big))
+    top = piece("line", (top_big, top_small))
+    small_end = piece("arc", (end_at, low_small, top_small))
+    bottom = piece("line", (low_small, low_big))
+    axis = piece("line", (pivot_at, end_at), guide=True)
+    pivot = piece("circle", (pivot_at,), 4)
+    end = piece("circle", (end_at,), 2)
+    middle = piece("circle", (spot(30, 0),), 3)
+    screw_a = piece("circle", (spot(0, 8),), 1)
+    screw_b = piece("circle", (spot(0, -8),), 1)
+    sizes = {}
+
+    def rule(kind, *things, size=None):
+        nonlocal sketch
+        sketch = edit.add_rule(sketch, kind, things).sketch
+        if size is not None:
+            sizes[sketch.rules[-1].number] = size
+
+    rule("x", f"s{pivot_at}", size="0")
+    rule("y", f"s{pivot_at}", size="0")
+    rule("horizontal", axis)
+    rule("length", axis, size="arm_length")
+    rule("diameter", big_end, size="big_end")
+    rule("diameter", small_end, size="small_end")
+    for line in (top, bottom):
+        for end_ in (big_end, small_end):
+            rule("touching", line, end_)
+    rule("diameter", pivot, size="pivot_hole")
+    rule("diameter", end, size="end_hole")
+    rule("centred", middle, axis)
+    rule("diameter", middle, size="middle_hole")
+    rule("diameter", screw_a, size="screw_hole")
+    rule("equal", screw_a, screw_b)
+    rule("symmetrical", screw_a, screw_b, axis)
+    rule("distance", screw_a, screw_b, size="screw_gap")
+    rule("x", screw_a, size="0")
+    step = doc.add(Sketch, spots=sketch.spots, pieces=sketch.pieces, rules=sketch.rules)
+    doc.rename(step.id, "Arm outline")
+    for number, text in sizes.items():
+        doc.type_size(step.id, f"rules.{number}.value", text)
+    pull = doc.add(Pull, sketch=step.id, height=6)
+    doc.type_size(pull.id, "height", "thickness")
+    return doc
+
+
+def arm_volume(d, big, small, holes, thick) -> float:
+    """By hand: the shape round two circles, less the holes."""
+    big, small = big / 2, small / 2
+    a = math.asin((big - small) / d)
+    straight = math.sqrt(d * d - (big - small) ** 2)
+    area = big * big * (math.pi / 2 + a) + small * small * (math.pi / 2 - a) + straight * (big + small)
+    return (area - math.pi * sum(h * h / 4 for h in holes)) * thick
+
+
+def _more_rules(tools) -> None:
+    """2B part 2: touching, symmetrical and centred with the mouse, the pivot arm, and
+    turning an older shape into a sketch."""
+    window, viewer = tools["window"], tools["viewer"]
+    press, check, settle, picture = tools["press"], tools["check"], tools["settle"], tools["picture"]
+    click, key, pixel, pick_step = tools["click"], tools["key"], tools["pixel"], tools["pick_step"]
+    mode, side = window.sketch_mode, window.sketch_panel
+
+    def at(x, y):
+        return pixel(mode.place, x, y)
+
+    def rule(kind, *where):
+        key(Qt.Key.Key_Escape)  # no tool: clicking picks
+        for number, (x, y) in enumerate(where):
+            click(at(x, y), more=number > 0)
+        before = len(mode.sketch.rules)
+        side.rule_buttons[kind].click()
+        settle()
+        return len(mode.sketch.rules) > before
+
+    def centre_of(number):
+        sketch = mode.sketch
+        return sketch.where(sketch.piece(number).spots[0])
+
+    def use(tool):
+        while mode.tool or mode._clicks:  # put the last tool away first
+            key(Qt.Key.Key_Escape)
+        if tool:
+            key(tool)
+
+    window._use(Document(), None)
+    settle()
+    press("sketch")
+    for x, y in ((-30, -10), (30, -10)):
+        click(at(x, y))
+    use(Qt.Key.Key_L)
+    for x, y in ((0, -4), (0, 26)):
+        click(at(x, y))
+    use(Qt.Key.Key_C)
+    for x, y in ((-15, 5), (15, 10), (5, 20)):  # on the grid, which clicks snap to
+        click(at(x, y))
+        click(at(x + 5, y))
+    use(None)
+    click(at(0, 15))
+    key(Qt.Key.Key_G)
+    pieces = mode.sketch.pieces
+    check("draws a line, a guide and three circles",
+          [p.kind for p in pieces] == ["line", "line", "circle", "circle", "circle"]
+          and pieces[1].guide, f"{mode.sketch.summary()} {mode.message}")
+    bottom, axis, left, right, high = (p.number for p in pieces)
+
+    def guide_middle():
+        ends = [mode.sketch.where(n) for n in mode.sketch.piece(axis).spots]
+        return tuple((a + b) / 2 for a, b in zip(*ends))
+
+    added = rule("touching", (-10, 5), (-20, -10))
+    level = mode.sketch.where(mode.sketch.piece(bottom).spots[0])[1]
+    gap = centre_of(left)[1] - level
+    check("Touching puts a circle on a line, the same size",
+          added and abs(gap - 5) < 1e-6 and mode.sketch.piece(left).radius == 5,
+          mode.message or f"{gap:g} mm from the line")
+    lx, ly = centre_of(left)
+    added = rule("symmetrical", (lx + 5, ly), (20, 10), guide_middle())
+    (lx, ly), (rx, ry) = centre_of(left), centre_of(right)
+    gx = guide_middle()[0]
+    check("Symmetrical mirrors two circles about a guide",
+          added and abs(lx + rx - 2 * gx) < 1e-6 and abs(ly - ry) < 1e-6,
+          mode.message or f"{lx:g}, {ly:g} and {rx:g}, {ry:g}")
+    gx, gy = guide_middle()
+    added = rule("centred", (10, 20), (gx, gy + 8))
+    check("Centred puts a circle in the middle of a line",
+          added and math.dist(centre_of(high), guide_middle()) < 1e-6,
+          mode.message or str(centre_of(high)))
+    table = side.rules
+    words = [table.item(row, 0).text() for row in range(table.rowCount())]
+    check("the rules say what they hold, in words",
+          any(w.startswith("Touching:") for w in words)
+          and any(w.startswith("Symmetrical:") and " about guide line" in w for w in words)
+          and any(w.startswith("Centred:") and "in the middle of" in w for w in words),
+          " / ".join(words))
+    picture("25-touching-rules")
+    window.sketch_panel.cancel_asked.emit()
+    settle()
+
+    window._use(pivot_arm(), None)
+    settle()
+    viewer.set_view("Home")
+    picture("26-pivot-arm")
+    from datum.solver import solve
+
+    check("the pivot arm is fully fixed", solve(window.document.steps[0]).free == 0)
+    made = window.result.part.volume
+    right = arm_volume(60, 24, 14, [8, 4, 6, 2, 2], 6)
+    check("the arm's volume matches the sum by hand", abs(made - right) < 0.01,
+          f"{made:.2f} of {right:.2f} mm³")
+    window.change_size("arm_length", "80")
+    window.change_size("big_end", "30")
+    settle()
+    picture("27-arm-longer")
+    made = window.result.part.volume
+    right = arm_volume(80, 30, 14, [8, 4, 6, 2, 2], 6)
+    check("a longer arm with a bigger end still touches at both ends",
+          window.result.failed_id is None and abs(made - right) < 0.01,
+          f"{made:.2f} of {right:.2f} mm³")
+
+    from datum.model import EdgeRef, Pull, Rectangle, Round
+
+    doc = Document()
+    rect = doc.add(Rectangle, width=60, depth=40)
+    pull = doc.add(Pull, sketch=rect.id, height=8)
+    doc.add(Round, edges=(EdgeRef((f"{pull.id}.side-low",), (f"{pull.id}.side-right",)),),
+            radius=6)
+    window._use(doc, None)
+    settle()
+    before = window.result.part.volume
+    pick_step(0)
+    check("an older shape offers Make it a sketch", window.panel.sketch_button.isVisible())
+    window.panel.sketch_button.click()
+    settle()
+    first = window.document.steps[0]
+    made = window.result.part.volume
+    check("Make it a sketch keeps the same part, and the rounded corner",
+          first.kind == "sketch" and window.result.failed_id is None and abs(made - before) < 0.01,
+          window.panel.problem.text() or f"{first.kind}, {made:.2f} of {before:.2f} mm³")
+    pick_step(0)
+    picture("28-made-a-sketch")
+    window.panel.repick_button.click()
+    settle()
+    check("and it opens fully fixed", mode.active and mode.solved.free == 0, side.status.text())
+    window.sketch_panel.cancel_asked.emit()
+    settle()
+    press("undo")
+    check("undo turns it back", window.document.steps[0].kind == "rectangle"
+          and window.result.failed_id is None)
+    pick_step(0)
+    check("and shows the rectangle's own sizes again", "width" in window.panel.boxes,
+          ", ".join(window.panel.boxes))
+
+
 def run(app, window, folder) -> int:
     out = Path(folder)
     out.mkdir(parents=True, exist_ok=True)
@@ -1033,6 +1258,13 @@ def run(app, window, folder) -> int:
         detail = ", ".join(str(detail).splitlines())
         lines.append(f"{'PASS' if ok else 'FAIL'}  {name}  {detail}".rstrip())
 
+    hidden = []  # errors in the window that only went to the log
+
+    def caught(kind, error, trace):
+        hidden.append("".join(traceback.format_exception(kind, error, trace))[-600:])
+        sys.__excepthook__(kind, error, trace)
+
+    sys.excepthook = caught
     messy = []  # pictures with bits of old text left in the side panel
     widths = set()  # of the side panel, which shouldn't change with what it says
 
@@ -1284,9 +1516,11 @@ def run(app, window, folder) -> int:
         _finish_case(locals())
         _name_sizes(locals())
         _smart_sketch(locals())
+        _more_rules(locals())
         check("the side panel keeps its width", max(widths) - min(widths) <= 10,
               f"{min(widths)} to {max(widths)} of {window.width()}")
         check("no bits of old text are left behind", not messy, ", ".join(messy))
+        check("nothing went wrong out of sight", not hidden, hidden[0] if hidden else "")
     except Exception:
         failed += 1
         lines.append("FAIL  crashed\n" + traceback.format_exc())

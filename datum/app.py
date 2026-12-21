@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
         self.panel.moved.connect(self.move_step)
         self.panel.delete_asked.connect(self.delete)
         self.panel.repick_asked.connect(self.repick)
+        self.panel.to_sketch_asked.connect(self.to_sketch)
         self.sizes = SizesPanel(self.panel.size_names)
         self.sizes.added.connect(self.add_size)
         self.sizes.changed.connect(self.change_size)
@@ -721,6 +722,15 @@ class MainWindow(QMainWindow):
                 settings |= step.centred_on(settings["x"], settings["y"])
             self._must_be_earlier(step, settings)
             self.document.change(step_id, **settings)
+        except DesignError as error:
+            self._tell(str(error))
+        self.refresh()
+
+    def to_sketch(self, step_id) -> None:
+        """Turn an older shape into a sketch with rules. Undo turns it back."""
+        try:
+            self.document.to_sketch(step_id)
+            self._tell("It's a sketch now. Undo turns it back.")
         except DesignError as error:
             self._tell(str(error))
         self.refresh()

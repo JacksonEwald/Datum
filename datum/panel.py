@@ -172,6 +172,9 @@ def _drawing_of(step, steps):
     return None
 
 
+TURNS_INTO = ("rectangle", "circle", "slot", "polygon", "outline")  # see convert.py
+
+
 def used_text(step, steps) -> tuple[str, str]:
     """What the step was told to use, and the button that changes it."""
     if step.kind in ("repeat", "mirror"):
@@ -381,6 +384,7 @@ class StepPanel(QWidget):
     typed = Signal(int, str, str)  # step id, setting name, a number or sum to work out
     delete_asked = Signal(int)
     repick_asked = Signal(int)  # use what's picked in the 3D view for this step
+    to_sketch_asked = Signal(int)  # turn an older shape into a sketch with rules
 
     def __init__(self):
         super().__init__()
@@ -411,6 +415,12 @@ class StepPanel(QWidget):
         self.wrong.hide()
         self.repick_button = QPushButton()
         self.repick_button.clicked.connect(lambda: self.repick_asked.emit(self._step.id))
+        self.sketch_button = QPushButton("Make it a sketch")
+        self.sketch_button.setToolTip(
+            "The same shape as a sketch, held by rules, so you can add touching, "
+            "symmetrical and the other rules to it."
+        )
+        self.sketch_button.clicked.connect(lambda: self.to_sketch_asked.emit(self._step.id))
         self.delete_button = QPushButton("Delete this step")
         self.delete_button.clicked.connect(lambda: self.delete_asked.emit(self._step.id))
 
@@ -431,6 +441,7 @@ class StepPanel(QWidget):
         details.addWidget(self.repick_button)
         details.addWidget(self.wrong)
         details.addLayout(self.form)
+        details.addWidget(self.sketch_button)
         details.addWidget(self.delete_button)
         details.addStretch(1)
         layout.addWidget(_Details(inside))
@@ -470,11 +481,13 @@ class StepPanel(QWidget):
         self.wrong.show()
 
     def _show_form(self, step, steps) -> None:
-        new_form = step is None or self._step is None or step.id != self._step.id
+        new_form = (step is None or self._step is None or step.id != self._step.id
+                    or step.kind != self._step.kind)  # Make it a sketch keeps the number
         self._step = step
         if new_form:
             self._make_form(step)
         self.delete_button.setVisible(step is not None)
+        self.sketch_button.setVisible(step is not None and step.kind in TURNS_INTO)
         used, button = used_text(step, steps) if step else ("", "")
         self.used.setText(used)
         self.used.setVisible(bool(used))
