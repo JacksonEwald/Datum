@@ -6,7 +6,7 @@ To hear about new versions, click **Watch → Custom → Releases** at the top o
 
 ## 2C: rules that explain themselves, and the L-shaped bracket
 
-*2026-12-21 · [Datum 0.8.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.8.0)*
+*2026-12-20 · [Datum 0.8.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.8.0)*
 
 ![The L-shaped bracket: one side-view sketch pulled out to its width, with two holes on each flange](log/2c-l-bracket.png)
 

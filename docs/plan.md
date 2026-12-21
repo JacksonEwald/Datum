@@ -1,6 +1,6 @@
 # Datum: the plan
 
-*Written 2026-12-16, last updated 2026-12-21 for Datum 0.8.0.*
+*Written 2026-12-16, last updated 2026-12-20 for Datum 0.8.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.8.0** (2026-12-21) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.8.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
