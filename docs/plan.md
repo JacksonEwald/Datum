@@ -223,7 +223,7 @@ Printed holes usually come out a little small, and every printer is different. I
 
 **Test part:** a servo mount.
 
-**Done when:** I print it and a real servo and its screws fit without drilling or filing.
+**Done when:** I print it and a real servo and its screws fit without drilling or filing. Until I have a printer and a servo, the checks prove it on screen: every size matches the datasheet.
 
 ### Stage 4: assemblies
 
@@ -279,9 +279,9 @@ The lab can test the geometry, the step list and saving. GitHub's Windows machin
 ## Questions for me
 
 1. Which 3D printer and slicer am I using? **Answered 2026-12-20: neither yet.** So stage 3 starts from standard sizes: the ISO 273 clearance holes above, and a printer correction of 0 mm that I can set once I have a printer and have printed the test piece. The biggest part size isn't limited for now. To check STL files before then, I can use a free slicer such as PrusaSlicer with any printer picked. It doesn't need a real printer.
-2. Which servos, motors or boards do I already have? The toolbox should start with those.
+2. Which servos, motors or boards do I already have? **Answered 2026-12-20: none yet.** So the toolbox starts with the most common hobby parts: the NEMA 17 stepper, SG90 and MG996R servos, the 608 bearing, and M2 to M5 screws. Their sizes come from common datasheets, and I'll check them against the real parts when I buy them.
 
-Neither blocks stage 1 or 2. Stage 3 needs the second answer before it starts.
+Both are answered, so nothing blocks stage 3.
 
 ## Next
 
