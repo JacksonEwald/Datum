@@ -1159,6 +1159,54 @@ def l_bracket() -> Document:
     return doc
 
 
+PLATE_ROWS = ("M2", "M2.5", "M3", "M4", "M5")
+PLATE_KINDS = ("countersunk", "nut", "insert")
+
+
+def hole_test_plate() -> Document:
+    """The plate I print once I have a printer: every screw size front to back, close,
+    normal and loose fits left to right, and an M3 countersink, nut pocket and insert
+    hole along the back. Measuring it tells me the printer correction."""
+    from datum import hardware
+    from datum.model import Holes, Pull, Rectangle
+
+    doc = Document()
+    doc.add_size("thickness", "6")
+    plate = doc.add(Rectangle, name="Plate", width=60, depth=96)
+    pull = doc.add(Pull, name="Thickness", sketch=plate.id, height=6)
+    doc.type_size(pull.id, "height", "thickness")
+    for row, screw in enumerate(PLATE_ROWS):
+        for column, fit in enumerate(hardware.FITS):
+            doc.add(Holes, screw=screw, fit=fit,
+                    x=-18 + 18 * column, y=-38 + 15 * row)
+    for column, style in enumerate(PLATE_KINDS):
+        doc.add(Holes, screw="M3", style=style, x=-18 + 18 * column, y=38)
+    return doc
+
+
+def hole_plate_volume(correction=0.0, thick=6.0) -> float:
+    """By hand. Each fit's hole is a cylinder through the plate. The countersink adds
+    a cone's frustum, the nut pocket a hexagon prism, both less the hole they hold."""
+    from datum import hardware
+
+    def disc(d):
+        return math.pi * d * d / 4
+
+    gone = 0.0
+    for screw in PLATE_ROWS:
+        gone += sum(disc(size + correction) * thick for size in hardware.CLEARANCE[screw])
+    hole = hardware.clearance("M3", "normal") + correction
+    gone += disc(hole) * thick * 2  # the countersunk one and the nut one
+    top = hardware.HEAD["M3"] + hardware.HEAD_ROOM + correction
+    deep = (top - hole) / 2
+    gone += math.pi * deep / 3 * ((top / 2) ** 2 + top / 2 * hole / 2 + (hole / 2) ** 2) - disc(hole) * deep
+    flats = hardware.NUT["M3"][0] + hardware.NUT_ROOM + correction
+    nut_deep = hardware.NUT["M3"][1] + hardware.NUT_DEPTH_ROOM
+    gone += (math.sqrt(3) / 2 * flats * flats - disc(hole)) * nut_deep
+    gone += disc(hardware.INSERT["M3"][0] + correction) * min(thick, hardware.insert_depth("M3"))
+    return 60 * 96 * thick - gone
+
+
 def bracket_volume(height, depth, width, thick, radius, hole) -> float:
     """By hand: the L's side view times its width, plus the inside corner's fill,
     less four holes through the thickness."""
@@ -1224,6 +1272,66 @@ def _bracket(tools) -> None:
           words)
     pick_step(2)
     picture("31-bracket-holes")
+
+
+def _screw_holes(tools) -> None:
+    """3A: holes for real screws, and the printer correction, from the window."""
+    window, viewer = tools["window"], tools["viewer"]
+    check, settle, picture, pick_step = tools["check"], tools["settle"], tools["picture"], tools["pick_step"]
+    from datum.model import Holes
+
+    window._use(hole_test_plate(), None)
+    settle()
+    viewer.set_view("Home")
+    picture("32-hole-plate")
+    viewer.set_view("Top")
+    picture("32b-hole-plate-top")
+    made = window.result.part.volume
+    check("the hole test plate matches the sums by hand",
+          window.result.failed_id is None and abs(made - hole_plate_volume()) < 0.01,
+          f"{made:.2f} of {hole_plate_volume():.2f} mm³")
+
+    def shown(name):
+        return window.panel.form.isRowVisible(window.panel.boxes[name])
+
+    pick_step(9)  # M3, normal
+    step = window.document.steps[9]
+    check("a screw hole's form has the screw and fit, and no diameter to type",
+          step.screw == "M3" and shown("screw") and shown("style") and shown("fit")
+          and not shown("diameter"))
+    box = window.panel.boxes["style"]
+    box.setCurrentIndex(box.findData("insert"))
+    settle()
+    step = window.document.steps[9]
+    check("picking an insert makes the hole just deeper than the insert, and hides the fit",
+          step.style == "insert" and not step.through and abs(step.depth - 6.7) < 1e-9
+          and shown("depth") and not shown("fit") and window.result.failed_id is None,
+          step.summary())
+    picture("33-insert-form")
+    window.actions_by_name["undo"].trigger()
+    settle()
+    box = window.panel.boxes["screw"]
+    box.setCurrentIndex(box.findData("none"))
+    settle()
+    check("with no screw, the diameter is typed again",
+          shown("diameter") and not shown("style") and not shown("fit"))
+    window.actions_by_name["undo"].trigger()
+    settle()
+
+    check("the printer correction is in the Edit menu",
+          window.actions_by_name["correction"] in window.menuBar().actions()[1].menu().actions())
+    window.set_correction(0.2)
+    settle()
+    made = window.result.part.volume
+    check("a printer correction makes every hole bigger",
+          all(s.correction == 0.2 for s in window.document.steps if isinstance(s, Holes))
+          and abs(made - hole_plate_volume(0.2)) < 0.01
+          and "0.2 mm bigger" in window.statusBar().currentMessage(),
+          f"{made:.2f} of {hole_plate_volume(0.2):.2f} mm³")
+    window.actions_by_name["undo"].trigger()
+    settle()
+    check("and one undo takes it back", window.document.correction == 0
+          and abs(window.result.part.volume - hole_plate_volume()) < 0.01)
 
 
 def _more_rules(tools) -> None:
@@ -1673,6 +1781,7 @@ def run(app, window, folder) -> int:
         _smart_sketch(locals())
         _more_rules(locals())
         _bracket(locals())
+        _screw_holes(locals())
         check("the side panel keeps its width", max(widths) - min(widths) <= 10,
               f"{min(widths)} to {max(widths)} of {window.width()}")
         check("no bits of old text are left behind", not messy, ", ".join(messy))

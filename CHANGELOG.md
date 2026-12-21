@@ -1,5 +1,24 @@
 # What's new in Datum
 
+## 0.9.0
+
+Holes for real screws, the first part of the robotics toolbox.
+
+- **Pick a screw.** In a Holes step, choose M2, M2.5, M3, M4 or M5 and the hole is the ISO size for it. Pick a **close**, **normal** or **loose** fit. Choose **None, type it** to type any size, as before.
+- **Countersunk holes** for flat-head screws, so the head sits flush.
+- **Nut pockets.** A hex pocket where the hole starts holds a nut so it can't turn.
+- **Heat-set insert holes.** Picking an insert makes the hole the right width, and 1 mm deeper than the insert.
+- If the wall is too thin for a head or a nut, Datum tells you how thick it needs to be.
+- **Edit → Printer correction.** Printed holes usually come out a little small. Type how much, and every hole, countersink and nut pocket gets that much bigger. It's saved in the design, a new design keeps it, and one undo takes it back.
+
+Try the new [hole test plate](https://github.com/JacksonEwald/Datum/blob/main/examples/hole-test-plate.datum.json). It has every screw size front to back, close, normal and loose left to right, and an M3 countersink, nut pocket and insert hole along the back. Print it, try your screws, and you'll know your printer correction.
+
+Heads, nuts and inserts vary by maker. These sizes fit the common ones, so check yours before printing a lot.
+
+Designs from 0.8.0 open as before. Designs saved in 0.9.0 need 0.9.0 or newer.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.9.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.8.0
 
 When rules fight, Datum now tells you which one to take out.

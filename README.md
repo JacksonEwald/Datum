@@ -26,7 +26,7 @@ You need 64-bit Windows 10 or 11. On Linux, run it from the code (below).
 2. Or pick **Rectangle**, **Circle**, **Slot** or **Polygon** and drag on the ground. **Make it a sketch** turns one of these into a sketch later, with the same shape and sizes. To draw on the part, click one of its flat faces first. Then type the exact sizes on the right. Enter places a shape without the mouse.
 3. **Line** and **Arc** make any other shape, one corner at a time. Click the first corner again to finish. A **Guide** is a line to draw against that never becomes part of the solid.
 4. **Pull** turns the shape into a solid. **Pocket** cuts it into the part instead.
-5. **Holes** drills one hole, or a pattern: 2 columns and 2 rows makes four.
+5. **Holes** drills one hole, or a pattern: 2 columns and 2 rows makes four. Pick a **screw** from M2 to M5 and the hole is the right size for it, with a close, normal or loose fit. It can also be **countersunk** for a flat head, have a **nut pocket**, or be sized for a **heat-set insert**. Printed holes come out a little small, so **Edit → Printer correction** makes every hole bigger by the amount you measure.
 6. **Repeat** copies a step in rows or around a circle. **Mirror** makes the other half of the part, or of one step.
 7. **Round** and **Chamfer** work on the edges you click. Shift+click picks more than one, and picking a face takes all of its edges.
 8. **Hollow** empties the part. Click the side that should be open first.
@@ -59,6 +59,8 @@ If a rule or size fights the others, they turn red and Datum says why, such as *
 Press **Done** or Enter to put it in the design. A closed shape inside another becomes a hole.
 
 Drew it with Rectangle or another quick shape? Click the step and press **Make it a sketch**. The shape stays the same, held by rules, and its named sizes come along. Steps after it, such as a rounded edge, keep working.
+
+Got a printer? Print the [hole test plate](examples/hole-test-plate.datum.json) first: every screw size and fit, plus a countersink, a nut pocket and an insert hole. Measure it, then set the printer correction.
 
 Want something to take apart? Open the [L-shaped bracket](examples/l-bracket.datum.json) and change `height`, `depth` or `thickness`: the holes stay centred on their flanges. Or the [pivot arm](examples/pivot-arm.datum.json), with round ends that the sides touch, and change `arm_length` or `big_end`. Or the [mounting plate](examples/mounting-plate.datum.json), a sketch held together by rules, or the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change `wall_thickness` in both, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.
 
@@ -101,7 +103,7 @@ A *datum* is the reference point or surface that engineers measure everything el
 |---|---|---|---|
 | 1 | Modelling tools: sketch, pull, holes, pockets, rounded edges, shells and STEP, mouse drawing, mirroring, measuring | Electronics case, motor plate | **All the tools are out** (0.4.0). It's done when I've designed a case with them myself |
 | 2 | Smart sketches: rules that hold a sketch together, and named sizes | L-shaped bracket | **All the tools are out** (0.8.0): named sizes, sketches with rules, and help when rules fight. It's done when I've changed the bracket myself |
-| 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | Planned |
+| 3 | Robotics toolbox: screws, inserts, bearings, motors, fits | Servo mount | **Screw holes, nut pockets, inserts and printer correction** (0.9.0) are out. Motors and bearings are next |
 | 4 | Assemblies: several parts, joints, collision checks | Two-joint robot arm | Planned |
 | 5 | Gears and print checks | Gear pair that turns | Planned |
 
@@ -122,6 +124,7 @@ python3 -m venv .venv
 | File | What it does |
 |---|---|
 | `datum/model.py` | The list of steps, undo, and saving |
+| `datum/hardware.py` | Sizes of screws, nuts and inserts |
 | `datum/sums.py` | Works out sums such as `2 * wall_thickness` |
 | `datum/solver.py` | Keeps a sketch's rules true, using FreeCAD's sketch solver in its own process |
 | `datum/sketch_edit.py` | Drawing in a sketch, adding rules, deleting |

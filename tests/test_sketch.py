@@ -426,7 +426,7 @@ def test_a_sketch_is_saved_and_opened_again(tmp_path):
     path = tmp_path / "plate.datum.json"
     doc.save(path)
     data = json.loads(path.read_text())
-    assert data["version"] == 7 and data["steps"][0]["kind"] == "sketch"
+    assert data["version"] == 8 and data["steps"][0]["kind"] == "sketch"
     again = Document.open(path)
     assert again.steps == doc.steps and again.sizes == doc.sizes
     assert volume(again) == pytest.approx(volume(doc))

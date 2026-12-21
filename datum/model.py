@@ -13,6 +13,7 @@ import time
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import ClassVar, NamedTuple
 
+from datum import hardware
 from datum.errors import DesignError
 from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 
@@ -22,9 +23,10 @@ from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 # 5 added named sizes, and sums that use them. Older files still open.
 # 6 added sketches held together by rules.
 # 7 added the touching, symmetrical and centred rules.
-FORMAT_VERSION = 7
+FORMAT_VERSION = 8
 # Settings that older versions didn't have. Their steps get the normal value.
-ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5}
+ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5,
+            "screw": 8, "fit": 8, "style": 8, "correction": 8}
 
 BIGGEST = 2000.0
 SIZE = (0.01, BIGGEST)
@@ -593,10 +595,18 @@ class Pull(_Step):
 
 @dataclass(frozen=True)
 class Holes(_OnFace):
-    """One hole, or a rectangle pattern of them, drilled down from the top."""
+    """One hole, or a rectangle pattern of them, drilled down from the top.
+
+    With a screw picked, the hole is sized for it, and can be countersunk, have a
+    nut pocket, or be made for a heat-set insert."""
 
     kind: ClassVar[str] = "holes"
     title: ClassVar[str] = "Holes"
+    choices: ClassVar[dict] = {
+        "screw": ("none", *hardware.SCREWS),
+        "fit": hardware.FITS,
+        "style": ("plain", "countersunk", "nut", "insert"),
+    }
     limits: ClassVar[dict] = {
         "diameter": SIZE,
         "depth": SIZE,
@@ -619,11 +629,51 @@ class Holes(_OnFace):
     x: float = 0.0
     y: float = 0.0
     on: FaceRef | None = None  # None means from the top of the part
+    screw: str = "none"  # or M2 to M5, which sets the size
+    fit: str = "normal"
+    style: str = "plain"
+    # How much bigger every hole is made, because printed holes come out small.
+    # It's the same for every Holes step, and set for the whole design.
+    correction: float = 0.0
 
     def summary(self) -> str:
         count = self.columns * self.rows
-        text = f"{count} × {self.diameter:g} mm" if count > 1 else f"{self.diameter:g} mm"
+        if self.screw == "none":
+            what = f"{self.diameter:g} mm"
+        else:
+            what = self.screw + {"plain": "", "countersunk": " countersunk",
+                                 "nut": " + nut", "insert": " insert"}[self.style]
+            if self.fit != "normal" and self.style != "insert":
+                what += f", {self.fit}"
+        text = f"{count} × {what}" if count > 1 else what
         return text if self.through else f"{text}, {self.depth:g} deep"
+
+    def hole_size(self) -> float:
+        """How wide the hole is really made."""
+        if self.screw == "none":
+            size = self.diameter
+        elif self.style == "insert":
+            size = hardware.INSERT[self.screw][0]
+        else:
+            size = hardware.clearance(self.screw, self.fit)
+        return size + self.correction
+
+    def check(self) -> None:
+        low, high = hardware.CORRECTION
+        if not low <= self.correction <= high:
+            raise DesignError(
+                f"The printer correction has to be between {low:g} and {high:g} mm."
+            )
+        if self.hole_size() < 0.1:
+            raise DesignError("With the printer correction, these holes would be too small.")
+
+    def chosen(self, settings) -> dict:
+        """An insert needs a hole just deeper than itself, so picking one sets that."""
+        after = replace(self, **settings)
+        picked = {"style", "screw"} & set(settings)
+        if picked and after.style == "insert" and after.screw != "none":
+            return {**settings, "through": False, "depth": hardware.insert_depth(after.screw)}
+        return settings
 
     def centres(self) -> list[tuple[float, float]]:
         left = self.x - (self.columns - 1) * self.spacing_x / 2
@@ -992,9 +1042,10 @@ class _State(NamedTuple):
 class Document:
     MERGE_SECONDS = 0.8
 
-    def __init__(self, steps=(), sizes=()):
+    def __init__(self, steps=(), sizes=(), correction=0.0):
         self.steps = tuple(steps)
         self.sizes = tuple(sizes)
+        self._correction = correction  # for holes made from now on
         self._saved = self._now
         self._undo: list[_State] = []
         self._redo: list[_State] = []
@@ -1086,6 +1137,12 @@ class Document:
     def changed(self) -> bool:
         return self._now != self._saved
 
+    @property
+    def correction(self) -> float:
+        """How much bigger printed holes are made, for the whole design."""
+        holes = [s for s in self.steps if isinstance(s, Holes)]
+        return holes[0].correction if holes else self._correction
+
     # --- changing ---------------------------------------------------------
 
     def _set(self, steps, merge_key=None, sizes=None) -> None:
@@ -1111,7 +1168,11 @@ class Document:
             for ref in step.refs():
                 used |= ref.made_by()
         step_id = 1 + max(used, default=0)
+        if step_type is Holes:
+            settings = {"correction": self.correction, **settings}
         step = step_type(id=step_id, **settings)
+        if hasattr(step, "chosen"):
+            step = replace(step, **step.chosen(settings))
         _check(step)
         self._set((*self.steps, step))
         return step
@@ -1119,6 +1180,8 @@ class Document:
     def change(self, step_id, **settings) -> None:
         """Set some settings. A number set this way is no longer worked out from a sum."""
         old = self.step(step_id)
+        if hasattr(old, "chosen"):
+            settings = old.chosen(settings)
         new = replace(old, **settings)
         left = {number.split(".")[1] for number in new.can_size() if "." in number}
         sums = []
@@ -1139,6 +1202,17 @@ class Document:
             (new if s.id == step_id else s for s in self.steps),
             merge_key=(step_id, *sorted(settings)) if sizes else None,
         )
+
+    def set_correction(self, value) -> None:
+        """The printer correction, for every hole in the design. One undo takes it back."""
+        low, high = hardware.CORRECTION
+        if not low <= value <= high:
+            raise DesignError(f"The printer correction has to be between {low:g} and {high:g} mm.")
+        steps = [replace(s, correction=value) if isinstance(s, Holes) else s for s in self.steps]
+        for step in steps:
+            _check(step)
+        self._correction = value
+        self._set(steps)
 
     def type_size(self, step_id, setting, text) -> None:
         """Use what was typed into a size box: a number, or a sum with named sizes."""
@@ -1304,6 +1378,7 @@ class Document:
             "format": "datum",
             "version": FORMAT_VERSION,
             "units": "mm",
+            "printer_correction": self.correction,
             "sizes": [{"name": s.name, "size": s.text} for s in self.sizes],
             "steps": [{"kind": s.kind, **asdict(s), "sums": dict(s.sums)} for s in self.steps],
         }
@@ -1345,7 +1420,11 @@ class Document:
                 raise DesignError(
                     f"This design file is damaged at step {place + 1}. {error}"
                 ) from None
-        return cls(steps, sizes)
+        correction = data.get("printer_correction", 0.0)
+        low, high = hardware.CORRECTION
+        if type(correction) not in (int, float) or not low <= correction <= high:
+            raise DesignError("This design file is damaged: its printer correction can't be read.")
+        return cls(steps, sizes, float(correction))
 
 
 def plain_number(value) -> str:

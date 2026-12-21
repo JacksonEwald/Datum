@@ -4,6 +4,34 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 3A: screw holes
+
+*2026-12-20 · [Datum 0.9.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.9.0)*
+
+![The hole test plate: every screw size and fit, with a countersink, a nut pocket and an insert hole at the back](log/3a-hole-plate.png)
+
+**What works now**
+
+The Holes step knows screws. I pick M2 to M5 and a close, normal or loose fit, and the hole is the ISO 273 size. The same step can be countersunk, have a hex nut pocket where it starts, or be sized for a heat-set insert. Picking an insert also makes the hole 1 mm deeper than the insert, for the plastic it pushes down.
+
+![An M3 hole switched to a heat-set insert: the fit goes, and the depth becomes 6.7 mm](log/3a-insert-form.png)
+
+Edit → Printer correction makes every hole, countersink and nut pocket bigger by the same amount, because printed holes come out small. It's saved in the design and one undo takes it back. I don't have a printer yet, so mine stays at 0 mm until I've printed the [hole test plate](../examples/hole-test-plate.datum.json).
+
+All the sizes are in one place, `datum/hardware.py`. The checks measure the holes from the part itself: every screw and fit, the countersink's 90° cone and top width, the nut pocket's six walls, and the insert depth. The plate's volume matches my sum by hand, with and without a correction, and when its thickness changes.
+
+**What went wrong**
+
+- **The first thin-wall check never fired.** A through hole is cut deeper than the whole part, so comparing the countersink with that depth always passed. It now measures the wall where each hole starts.
+- **"It needs more than 3.0 mm"** for a cone 3.05 mm deep. The number is rounded up now, so it reads 3.1.
+- **The side panel got wider** because "A flat head (countersunk)" was a long choice. The choices are shorter, and a choice box can't set the panel's width any more.
+- **My first test plate had one fit per row,** because a Holes step has one fit. Each hole on the plate is its own step now, which also shows each size in the step list.
+
+**What's missing**
+
+- Nut pockets only go where the hole starts. For a nut on the far side, I drill from that side.
+- Nothing is printed yet, so none of the sizes have been tried with a real screw.
+
 ## 2C: rules that explain themselves, and the L-shaped bracket
 
 *2026-12-20 · [Datum 0.8.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.8.0)*

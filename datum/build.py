@@ -20,7 +20,7 @@ from OCP.BRepFilletAPI import BRepFilletAPI_MakeChamfer, BRepFilletAPI_MakeFille
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepOffset import BRepOffset_Skin
 from OCP.BRepOffsetAPI import BRepOffsetAPI_MakeThickSolid
-from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakePrism
 from OCP.BRepGProp import BRepGProp
 from OCP.collections import List_TopoDS_Shape
 from OCP.GeomAbs import GeomAbs_Arc, GeomAbs_Intersection
@@ -30,6 +30,7 @@ from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_SOLID
 from OCP.TopoDS import TopoDS_Compound
 
+from datum import hardware
 from datum.geometry import Placement, bounds, face_placement
 from datum.mesh import has_gaps
 from datum.model import (
@@ -271,7 +272,7 @@ def hole_outlines(step: Holes, part, place=None) -> list:
     """Circles where the holes start, for showing where they are."""
     place = place or _top_of(part.wrapped)
     flat = Plane(origin=place.origin, x_dir=place.across, z_dir=place.out)
-    circle = Edge.make_circle(step.diameter / 2, flat)
+    circle = Edge.make_circle(step.hole_size() / 2, flat)
     middle = place.origin
     return [
         circle.moved(Location(tuple(p - m for p, m in zip(place.point(x, y), middle))))
@@ -462,16 +463,49 @@ def _drill(body, step, places):
             continue
         for number, (x, y) in enumerate(step.centres()):
             row, column = divmod(number, step.columns)
-            one = Circle(id=step.id, diameter=step.diameter, x=x, y=y)
             # Each hole in the pattern needs its own name.
             end = f"-{column}-{row}"
-            drills.append(
-                _prism(
-                    one, place, place.into, depth,
-                    lambda n, c=copy, e=end: c.name(f"{step.id}.{n}{e}"),
-                )
-            )
+            name = lambda n, c=copy, e=end: c.name(f"{step.id}.{n}{e}")  # noqa: E731
+            one = Circle(id=step.id, diameter=step.hole_size(), x=x, y=y)
+            drills.append(_prism(one, place, place.into, depth, name))
+            if step.screw != "none" and step.style in ("countersunk", "nut"):
+                # The head or nut has to fit in the wall this hole starts in.
+                wall = wall_at(body.shape, place.point(x, y), place.into)
+                room = depth if wall is None else min(depth, wall)
+                make = _countersink if step.style == "countersunk" else _nut_pocket
+                drills.append(make(step, place, (x, y), room, name))
     return _cut(body, drills)
+
+
+def _countersink(step, place, centre, depth, name) -> Body:
+    """A 90° cone for a flat screw head, wide enough that the head sits just below."""
+    top = hardware.HEAD[step.screw] + hardware.HEAD_ROOM + step.correction
+    deep = (top - step.hole_size()) / 2  # 90°, so as deep as it is wide on each side
+    if deep >= depth:
+        raise DesignError(
+            f"The part is too thin here for a countersunk {step.screw} head. "
+            f"It needs more than {math.ceil(deep * 10) / 10:g} mm."
+        )
+    axis = gp_Ax2(gp_Pnt(*place.point(*centre)), gp_Dir(*place.into))
+    cone = BRepPrimAPI_MakeCone(axis, top / 2, step.hole_size() / 2, deep).Shape()
+    made = Body(cone)
+    for face in sub_shapes(cone, TopAbs_FACE):
+        made.add_names(face, [name("countersink")])
+    return made
+
+
+def _nut_pocket(step, place, centre, depth, name) -> Body:
+    """A hex pocket where the hole starts, for a nut that mustn't turn."""
+    flats, thick = hardware.NUT[step.screw]
+    deep = thick + hardware.NUT_DEPTH_ROOM
+    if deep >= depth:
+        raise DesignError(
+            f"The part is too thin here for an {step.screw} nut pocket. "
+            f"It needs more than {math.ceil(deep * 10) / 10:g} mm."
+        )
+    nut = Polygon(id=step.id, sides=6, size=flats + hardware.NUT_ROOM + step.correction,
+                  x=centre[0], y=centre[1])
+    return _prism(nut, place, place.into, deep, lambda n: name(f"nut-{n}"))
 
 
 # --- repeats and mirrors -------------------------------------------------------

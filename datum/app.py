@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QDockWidget,
     QFileDialog,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QFrame,
@@ -30,6 +31,7 @@ from PySide6.QtWidgets import (
 )
 
 from datum import __version__, solver
+from datum.hardware import CORRECTION
 from datum.build import (
     GROUND,
     Result,
@@ -269,6 +271,11 @@ class MainWindow(QMainWindow):
             "size": action(
                 "Named size", self.new_size, "N", "Name a size to use in more than one place"
             ),
+            "correction": action(
+                "Printer correction...",
+                self.ask_correction,
+                tip="Make every hole bigger, because printed holes come out a little small",
+            ),
             "updates": action("Check for updates...", self.updater.check),
             "about": action("About Datum", self.show_about),
         }
@@ -285,7 +292,7 @@ class MainWindow(QMainWindow):
 
         for title, items in (
             ("File", ["new", "open", "save", "save_as", None, "export", "export_step", None, "quit"]),
-            ("Edit", ["undo", "redo"]),
+            ("Edit", ["undo", "redo", None, "correction"]),
             ("Add", [*DRAW, None, *SHAPE, None, "size"]),
         ):
             menu = self.menuBar().addMenu(title)
@@ -915,7 +922,30 @@ class MainWindow(QMainWindow):
 
     def new(self) -> None:
         if self._ok_to_leave():
-            self._use(Document(), None)
+            # The printer is the same, so a new design keeps the correction.
+            self._use(Document(correction=self.document.correction), None)
+
+    def ask_correction(self) -> None:
+        low, high = CORRECTION
+        value, ok = QInputDialog.getDouble(
+            self,
+            "Printer correction",
+            "Printed holes usually come out a little small. Make every hole in this\n"
+            "design bigger by (mm). Print the hole test plate and measure it to find out.",
+            self.document.correction, low, high, 2,
+        )
+        if ok:
+            self.set_correction(value)
+
+    def set_correction(self, value) -> bool:
+        def job():
+            self.document.set_correction(value)
+
+        if not self._try("Couldn't change the printer correction.", job):
+            return False
+        self.refresh()
+        self.statusBar().showMessage(f"Every hole is now {value:+g} mm bigger. Undo takes it back.")
+        return True
 
     def open(self) -> None:
         if not self._ok_to_leave():

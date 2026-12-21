@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from datum.hardware import SCREWS
 from datum.model import LONGEST_NAME
 from datum.model import RULE_LIMITS
 from datum.size_box import CornerTable, RuleTable, SizeBox, names_model, wrap
@@ -87,6 +88,9 @@ FORMS = {
     ],
     "mirror": [("what", "Copy"), ("across", "Direction"), ("at", "Mirror line at")],
     "holes": [
+        ("screw", "Screw"),
+        ("style", "Hole for"),
+        ("fit", "Fit"),
         ("diameter", "Diameter"),
         ("through", "All the way through"),
         ("depth", "Depth"),
@@ -109,6 +113,15 @@ CHOICES = {
     "x": "Left to right (X)",
     "y": "Front to back (Y)",
     "z": "Top to bottom (Z)",
+    "none": "None, type it",
+    **{screw: screw for screw in SCREWS},
+    "plain": "Just the screw",
+    "countersunk": "Countersunk",
+    "nut": "Screw and nut",
+    "insert": "Heat-set insert",
+    "close": "Close",
+    "normal": "Normal",
+    "loose": "Loose",
 }
 COUNTS = ("columns", "rows", "sides", "count")
 AXES = {
@@ -132,8 +145,15 @@ def _in_rows(step) -> bool:
     return step.kind != "repeat" or step.way == "rows"
 
 
+def _has_screw(step) -> bool:
+    return getattr(step, "screw", "none") != "none"
+
+
 SHOW_WHEN = {
     "depth": _show_depth,
+    "diameter": lambda step: not _has_screw(step),
+    "style": _has_screw,
+    "fit": lambda step: _has_screw(step) and step.style != "insert",
     "columns": _in_rows,
     "rows": _in_rows,
     "spacing_x": lambda step: _in_rows(step) and step.columns > 1,
@@ -157,6 +177,9 @@ class ChoiceBox(QComboBox):
         for name in names:
             self.addItem(CHOICES[name], name)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        # Its longest choice mustn't make the whole panel wider.
+        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(6)
 
     def wheelEvent(self, event):
         event.ignore()  # scrolling past it must not change the part

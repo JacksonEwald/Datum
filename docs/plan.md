@@ -1,6 +1,6 @@
 # Datum: the plan
 
-*Written 2026-12-16, last updated 2026-12-20 for Datum 0.8.0.*
+*Written 2026-12-16, last updated 2026-12-20 for Datum 0.9.0.*
 
 *Changed the same day: Datum is now an offline desktop program in Python, not a browser app.*
 
@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.8.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.9.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
@@ -20,8 +20,8 @@
 | 2B part 1 | Sketches with rules | Done, 0.6.0 |
 | 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Done, 0.7.0 |
 | 2C | Rules that explain themselves, and the L-shaped bracket | Done, 0.8.0 |
-| 3A | Screw holes, countersinks, nut pockets, insert holes, printer correction | Next, planned as 0.9.0 |
-| 3B | NEMA 17 and servo mounts, 608 bearing seat | Planned, 0.10.0 |
+| 3A | Screw holes, countersinks, nut pockets, insert holes, printer correction | Done, 0.9.0 |
+| 3B | NEMA 17 and servo mounts, 608 bearing seat | Next, planned as 0.10.0 |
 | 3C | The servo mount | Planned, 0.11.0 |
 | 4 and 5 | Assemblies, gears | Planned |
 
@@ -208,15 +208,17 @@ Shown on: the [L-shaped bracket](../examples/l-bracket.datum.json), one side-vie
 
 Too big for one build, so it's split into three, the same way as stage 2. I don't have a printer or any motors yet, so it starts with the most common parts and standard sizes.
 
-**3A, screw holes: planned as 0.9.0, next**
+**3A, screw holes: done in 0.9.0**
 
-- The Holes step gets a screw choice: M2, M2.5, M3, M4 or M5, with a close, normal or loose fit. The hole size comes from the ISO 273 table below
-- Countersunk holes for flat-head screws, and hex nut pockets
-- Heat-set insert holes for M2 to M5
-- A printer correction setting, 0 mm until I have a printer
-- A hole test plate with every size, ready to print when I have a printer
+- The Holes step has a screw choice: M2, M2.5, M3, M4 or M5, with a close, normal or loose fit. The hole size comes from the ISO 273 table below
+- Countersunk holes for flat-head screws, and hex nut pockets where the hole starts. If the wall is too thin for the head or the nut, Datum says how thick it needs to be
+- Heat-set insert holes for M2 to M5. Picking one makes the hole 1 mm deeper than the insert
+- Edit → Printer correction, saved in the design: every hole, countersink and nut pocket gets that much bigger. It's 0 mm until I have a printer, and a new design keeps the one I had open
+- The [hole test plate](../examples/hole-test-plate.datum.json): every screw size front to back, close, normal and loose left to right, and an M3 countersink, nut pocket and insert hole along the back
 
-**3B, motors and bearings: planned as 0.10.0**
+All the sizes are in `datum/hardware.py`. The heads, nuts and inserts are the common kinds (ISO 10642 and ISO 14581 heads, ISO 4032 nuts, the usual short inserts), so I'll check them against the real ones when I buy them.
+
+**3B, motors and bearings: planned as 0.10.0, next**
 
 - NEMA 17 mount: four M3 holes 31 mm apart, and the opening for the motor's centre boss
 - SG90 and MG996R servo cutouts with their screw holes
@@ -308,4 +310,6 @@ Finish stage 1 myself: design a case in Datum, change its outside size and wall 
 
 Then change the L-shaped bracket's sizes myself to finish stage 2.
 
-The next build is 3A: screw holes, countersinks, nut pockets, insert holes and the printer correction setting.
+When I have a printer, print the hole test plate, try an M3 screw in each hole, and set Edit → Printer correction.
+
+The next build is 3B: the NEMA 17 mount, the SG90 and MG996R servo cutouts, and the 608 bearing seat.
