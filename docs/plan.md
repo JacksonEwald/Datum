@@ -207,7 +207,7 @@ Shown on: the [L-shaped bracket](../examples/l-bracket.datum.json), one side-vie
 
 ### Stage 3: robotics toolbox
 
-Too big for one build, so it's split into four: three like stage 2, plus my kit parts as their own update. I don't have a printer or any motors yet, so it starts with the most common parts and standard sizes.
+Too big for one build, so it's split into four: three like stage 2, plus my kit parts as their own update. I had no printer or motors when I planned it, so it starts with the most common parts and standard sizes.
 
 **3A, screw holes: done in 0.9.0**
 
