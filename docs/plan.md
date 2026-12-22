@@ -23,6 +23,7 @@
 | 3A | Screw holes, countersinks, nut pockets, insert holes, printer correction | Done, 0.9.0 |
 | 3B | NEMA 17 and servo mounts, 608 bearing seat | Next, planned as 0.10.0 |
 | 3C | The servo mount | Planned, 0.11.0 |
+| 3D | My ELEGOO kit parts: mounting holes and cutouts | Planned, 0.12.0, its own update |
 | 4 and 5 | Assemblies, gears | Planned |
 
 **What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part. Shapes can be drawn as sketches held together by rules, such as the [L-shaped bracket](../examples/l-bracket.datum.json).
@@ -206,7 +207,7 @@ Shown on: the [L-shaped bracket](../examples/l-bracket.datum.json), one side-vie
 
 ### Stage 3: robotics toolbox
 
-Too big for one build, so it's split into three, the same way as stage 2. I don't have a printer or any motors yet, so it starts with the most common parts and standard sizes.
+Too big for one build, so it's split into four: three like stage 2, plus my kit parts as their own update. I don't have a printer or any motors yet, so it starts with the most common parts and standard sizes.
 
 **3A, screw holes: done in 0.9.0**
 
@@ -227,6 +228,56 @@ All the sizes are in `datum/hardware.py`. The heads, nuts and inserts are the co
 **3C, the servo mount: planned as 0.11.0**
 
 - The test part below, made only with the toolbox, and the build log entry that finishes stage 3
+
+**3D, my kit parts: planned as 0.12.0, its own update**
+
+I've got an ELEGOO ESP32 electronics kit now (for another project), so Datum should know its parts. Each one gets a footprint: its board outline, its mounting holes, and the opening for whatever has to poke through or be seen. Picking a part on a face makes those holes and openings in one step, and they follow the part's named sizes like everything else.
+
+Boards and modules:
+
+- ESP32 dev board (with the USB-C port opening on the side)
+- 0.96 inch OLED display (screen window plus its four holes)
+- GY-6500 motion sensor
+- Breadboard power supply module (with the barrel jack and USB openings)
+- ULN2003 stepper driver board
+- RC522 RFID reader
+- 5V relay module
+- L293D and 74HC595 chips (16-pin DIP spacing, for perfboard or a socket)
+
+Motors:
+
+- 28BYJ-48 stepper (the small one that comes with the ULN2003): body, two mounting ears, offset shaft
+- SG90 servo (shares its sizes with 3B)
+- Small DC motor with the fan blade (130 size), plus room for the blade to spin
+
+Sensors and inputs:
+
+- Ultrasonic distance sensor (two round eye openings)
+- HC-SR501 PIR sensor (round dome opening, plus its two adjustment knobs)
+- DHT11 temperature and humidity sensor
+- IR receiver
+- Joystick module (round opening big enough for the stick to tilt)
+- Membrane keypad (flat pocket and the ribbon cable slot)
+- Push buttons, 10K potentiometer (panel hole for the shaft)
+- Photoresistors, thermistor, tilt switch (small round or slot holes)
+
+Displays and outputs:
+
+- One-digit and four-digit 7-segment displays (display windows)
+- 5 mm LEDs and the RGB LED (a hole with a press fit)
+- Active and passive buzzers (round hole and sound holes)
+
+Other:
+
+- The breadboard, as a pocket it sits in
+
+Left out on purpose: resistors, diodes, transistors, wires, the USB cable and the 9V connector. Nothing gets designed around them.
+
+Kit modules differ from the datasheet drawings, and ELEGOO's ESP32 board size especially varies. So every size starts from the common datasheet, gets marked "not checked yet", and I'll measure my real parts with my calipers. A part only loses that mark once I've measured it.
+
+**Test part:** a front panel for an ESP32 project: OLED window, ultrasonic eyes, two buttons, an LED and the joystick, with the ESP32 and power module mounted behind it.
+
+**Done when:** the panel builds from the parts list alone, every part's size matches what I measured, and later a print fits the real parts without filing.
 
 Each part needs its own "begin build", and gets the same testing as stage 2: tests, window checks on both screen sizes, the Windows trial and a look at the screenshots before it's released.
 
@@ -312,4 +363,6 @@ Then change the L-shaped bracket's sizes myself to finish stage 2.
 
 When I have a printer, print the hole test plate, try an M3 screw in each hole, and set Edit → Printer correction.
 
-The next build is 3B: the NEMA 17 mount, the SG90 and MG996R servo cutouts, and the 608 bearing seat.
+The next build is 3B: the NEMA 17 mount, the SG90 and MG996R servo cutouts, and the 608 bearing seat. My kit parts are 3D, a separate update after 3C.
+
+Before 3D: measure my kit parts with the calipers (board outline, hole spacing and hole size for each module), so they start from my real parts, not just the datasheets.
