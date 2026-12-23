@@ -1,0 +1,2 @@
+OpenGl_Context, warning: window buffer is not sRGB-ready.
+Check OpenGL window creation parameters for optimal performance.

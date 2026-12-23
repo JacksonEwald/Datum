@@ -1,0 +1,6 @@
+tag: v0.10.0
+commit: e84e5e83db550e2347e5585cf67f149f1d2a6968
+build: success
+publish: success
+total 100560
+-rw-r--r-- 1 runner runner 102969729 Dec 23 00:49 Datum-0.10.0-setup.exe

@@ -1,0 +1,520 @@
+{
+  "format": "datum",
+  "version": 9,
+  "units": "mm",
+  "printer_correction": 0.0,
+  "sizes": [],
+  "steps": [
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 1,
+      "width": 94.0,
+      "depth": 64.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "Outside",
+      "off": false,
+      "sums": {},
+      "id": 2,
+      "sketch": 1,
+      "height": 28.0
+    },
+    {
+      "kind": "round",
+      "name": "Round corners",
+      "off": false,
+      "sums": {},
+      "id": 3,
+      "edges": [
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "2.side-low"
+          ]
+        },
+        {
+          "a": [
+            "2.side-low"
+          ],
+          "b": [
+            "2.side-right"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.side-right"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.side-left"
+          ]
+        }
+      ],
+      "radius": 4.0
+    },
+    {
+      "kind": "hollow",
+      "name": "Inside",
+      "off": false,
+      "sums": {},
+      "id": 4,
+      "faces": [
+        {
+          "names": [
+            "2.end"
+          ],
+          "label": "Top"
+        }
+      ],
+      "wall": 2.0
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 5,
+      "diameter": 6.0,
+      "x": -39.0,
+      "y": -24.5,
+      "on": {
+        "names": [
+          "4.in(2.start)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 6,
+      "diameter": 6.0,
+      "x": -39.0,
+      "y": 24.5,
+      "on": {
+        "names": [
+          "4.in(2.start)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 7,
+      "diameter": 6.0,
+      "x": 19.0,
+      "y": -24.5,
+      "on": {
+        "names": [
+          "4.in(2.start)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 8,
+      "diameter": 6.0,
+      "x": 19.0,
+      "y": 24.5,
+      "on": {
+        "names": [
+          "4.in(2.start)"
+        ],
+        "label": "Top"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 9,
+      "sketch": 8,
+      "height": 4.0
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 10,
+      "sketch": 7,
+      "height": 4.0
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 11,
+      "sketch": 6,
+      "height": 4.0
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 12,
+      "sketch": 5,
+      "height": 4.0
+    },
+    {
+      "kind": "holes",
+      "name": "Screw holes",
+      "off": false,
+      "sums": {},
+      "id": 13,
+      "diameter": 2.2,
+      "through": false,
+      "depth": 5.0,
+      "columns": 2,
+      "rows": 2,
+      "spacing_x": 58.0,
+      "spacing_y": 49.0,
+      "x": -10.0,
+      "y": 0.0,
+      "on": {
+        "names": [
+          "12.end"
+        ],
+        "label": "Top"
+      },
+      "screw": "none",
+      "fit": "normal",
+      "style": "plain",
+      "correction": 0.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 14,
+      "length": 12.0,
+      "width": 7.0,
+      "turn": 0.0,
+      "x": -31.3,
+      "y": 9.0,
+      "on": {
+        "names": [
+          "2.side-low"
+        ],
+        "label": "Front"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "USB-C power",
+      "off": false,
+      "sums": {},
+      "id": 15,
+      "sketch": 14,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 16,
+      "length": 11.0,
+      "width": 7.0,
+      "turn": 0.0,
+      "x": -16.5,
+      "y": 9.0,
+      "on": {
+        "names": [
+          "2.side-low"
+        ],
+        "label": "Front"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "Screen 1",
+      "off": false,
+      "sums": {},
+      "id": 17,
+      "sketch": 16,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 18,
+      "length": 11.0,
+      "width": 7.0,
+      "turn": 0.0,
+      "x": -3.0,
+      "y": 9.0,
+      "on": {
+        "names": [
+          "2.side-low"
+        ],
+        "label": "Front"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "Screen 2",
+      "off": false,
+      "sums": {},
+      "id": 19,
+      "sketch": 18,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "circle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 20,
+      "diameter": 8.0,
+      "x": 11.5,
+      "y": 10.4,
+      "on": {
+        "names": [
+          "2.side-low"
+        ],
+        "label": "Front"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "Sound",
+      "off": false,
+      "sums": {},
+      "id": 21,
+      "sketch": 20,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 22,
+      "width": 17.0,
+      "depth": 14.5,
+      "x": 17.75,
+      "y": 14.4,
+      "on": {
+        "names": [
+          "2.side-right"
+        ],
+        "label": "Right"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "Network",
+      "off": false,
+      "sums": {},
+      "id": 23,
+      "sketch": 22,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 24,
+      "width": 15.5,
+      "depth": 17.0,
+      "x": -1.0,
+      "y": 15.4,
+      "on": {
+        "names": [
+          "2.side-right"
+        ],
+        "label": "Right"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "USB 3",
+      "off": false,
+      "sums": {},
+      "id": 25,
+      "sketch": 24,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 26,
+      "width": 15.5,
+      "depth": 17.0,
+      "x": -19.0,
+      "y": 15.4,
+      "on": {
+        "names": [
+          "2.side-right"
+        ],
+        "label": "Right"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "USB 2",
+      "off": false,
+      "sums": {},
+      "id": 27,
+      "sketch": 26,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "slot",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 28,
+      "length": 16.0,
+      "width": 4.0,
+      "turn": 0.0,
+      "x": 0.0,
+      "y": 5.2,
+      "on": {
+        "names": [
+          "2.side-left"
+        ],
+        "label": "Left"
+      },
+      "guide": false
+    },
+    {
+      "kind": "pocket",
+      "name": "Memory card",
+      "off": false,
+      "sums": {},
+      "id": 29,
+      "sketch": 28,
+      "reach": "wall",
+      "depth": 2.0
+    },
+    {
+      "kind": "chamfer",
+      "name": "Bottom edge",
+      "off": false,
+      "sums": {},
+      "id": 30,
+      "edges": [
+        {
+          "a": [
+            "2.side-low"
+          ],
+          "b": [
+            "2.start"
+          ]
+        },
+        {
+          "a": [
+            "2.start"
+          ],
+          "b": [
+            "3.round(2.side-low|2.side-right)"
+          ]
+        },
+        {
+          "a": [
+            "2.side-right"
+          ],
+          "b": [
+            "2.start"
+          ]
+        },
+        {
+          "a": [
+            "2.start"
+          ],
+          "b": [
+            "3.round(2.side-high|2.side-right)"
+          ]
+        },
+        {
+          "a": [
+            "2.side-high"
+          ],
+          "b": [
+            "2.start"
+          ]
+        },
+        {
+          "a": [
+            "2.start"
+          ],
+          "b": [
+            "3.round(2.side-high|2.side-left)"
+          ]
+        },
+        {
+          "a": [
+            "2.side-left"
+          ],
+          "b": [
+            "2.start"
+          ]
+        },
+        {
+          "a": [
+            "2.start"
+          ],
+          "b": [
+            "3.round(2.side-left|2.side-low)"
+          ]
+        }
+      ],
+      "size": 0.6
+    }
+  ]
+}

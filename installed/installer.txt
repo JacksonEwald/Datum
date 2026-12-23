@@ -1,0 +1,7 @@
+PASS  installs without an administrator
+PASS  is in the Start menu
+PASS  brings the licences
+PASS  the installed program works
+PASS  an update clears out old files
+PASS  Datum opens again after an update
+PASS  uninstalls

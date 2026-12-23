@@ -1,0 +1,296 @@
+{
+  "format": "datum",
+  "version": 9,
+  "units": "mm",
+  "printer_correction": 0.0,
+  "sizes": [
+    {
+      "name": "plate_width",
+      "size": "100"
+    },
+    {
+      "name": "plate_height",
+      "size": "60"
+    },
+    {
+      "name": "corner",
+      "size": "20"
+    },
+    {
+      "name": "hole",
+      "size": "8"
+    },
+    {
+      "name": "hole_gap",
+      "size": "60"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "sketch",
+      "name": "",
+      "off": false,
+      "sums": {
+        "rules.10.value": "plate_width - corner",
+        "rules.11.value": "hole",
+        "rules.13.value": "-hole_gap / 2",
+        "rules.15.value": "hole_gap",
+        "rules.5.value": "-plate_width / 2",
+        "rules.6.value": "-plate_height / 2",
+        "rules.7.value": "plate_width",
+        "rules.8.value": "plate_height",
+        "rules.9.value": "plate_height - corner"
+      },
+      "id": 1,
+      "spots": [
+        {
+          "number": 1,
+          "x": -50.0,
+          "y": -30.0
+        },
+        {
+          "number": 2,
+          "x": 50.0,
+          "y": -30.0
+        },
+        {
+          "number": 3,
+          "x": 50.0,
+          "y": 10.0
+        },
+        {
+          "number": 4,
+          "x": 30.0,
+          "y": 30.0
+        },
+        {
+          "number": 5,
+          "x": -50.0,
+          "y": 30.0
+        },
+        {
+          "number": 6,
+          "x": -30.0,
+          "y": 0.0
+        },
+        {
+          "number": 7,
+          "x": 30.0,
+          "y": 0.0
+        }
+      ],
+      "pieces": [
+        {
+          "number": 1,
+          "kind": "line",
+          "spots": [
+            1,
+            2
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 2,
+          "kind": "line",
+          "spots": [
+            2,
+            3
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 3,
+          "kind": "line",
+          "spots": [
+            3,
+            4
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 4,
+          "kind": "line",
+          "spots": [
+            4,
+            5
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 5,
+          "kind": "line",
+          "spots": [
+            5,
+            1
+          ],
+          "radius": 0.0,
+          "guide": false
+        },
+        {
+          "number": 6,
+          "kind": "circle",
+          "spots": [
+            6
+          ],
+          "radius": 4.0,
+          "guide": false
+        },
+        {
+          "number": 7,
+          "kind": "circle",
+          "spots": [
+            7
+          ],
+          "radius": 4.0,
+          "guide": false
+        }
+      ],
+      "rules": [
+        {
+          "number": 1,
+          "kind": "horizontal",
+          "things": [
+            "p1"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 2,
+          "kind": "vertical",
+          "things": [
+            "p2"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 3,
+          "kind": "horizontal",
+          "things": [
+            "p4"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 4,
+          "kind": "vertical",
+          "things": [
+            "p5"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 5,
+          "kind": "x",
+          "things": [
+            "s1"
+          ],
+          "value": -50.0
+        },
+        {
+          "number": 6,
+          "kind": "y",
+          "things": [
+            "s1"
+          ],
+          "value": -30.0
+        },
+        {
+          "number": 7,
+          "kind": "length",
+          "things": [
+            "p1"
+          ],
+          "value": 100.0
+        },
+        {
+          "number": 8,
+          "kind": "length",
+          "things": [
+            "p5"
+          ],
+          "value": 60.0
+        },
+        {
+          "number": 9,
+          "kind": "length",
+          "things": [
+            "p2"
+          ],
+          "value": 40.0
+        },
+        {
+          "number": 10,
+          "kind": "length",
+          "things": [
+            "p4"
+          ],
+          "value": 80.0
+        },
+        {
+          "number": 11,
+          "kind": "diameter",
+          "things": [
+            "p6"
+          ],
+          "value": 8.0
+        },
+        {
+          "number": 12,
+          "kind": "equal",
+          "things": [
+            "p6",
+            "p7"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 13,
+          "kind": "x",
+          "things": [
+            "s6"
+          ],
+          "value": -30.0
+        },
+        {
+          "number": 14,
+          "kind": "y",
+          "things": [
+            "s6"
+          ],
+          "value": 0.0
+        },
+        {
+          "number": 15,
+          "kind": "width",
+          "things": [
+            "p6",
+            "p7"
+          ],
+          "value": 60.0
+        },
+        {
+          "number": 16,
+          "kind": "y",
+          "things": [
+            "p7"
+          ],
+          "value": 0.0
+        }
+      ],
+      "on": null
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 2,
+      "sketch": 1,
+      "height": 5.0
+    }
+  ]
+}

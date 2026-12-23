@@ -1,0 +1,204 @@
+Made by: Mesa
+Graphics: llvmpipe (LLVM 23.1.6, 256 bits)
+OpenGL: 4.6 (Compatibility Profile) Mesa 26.3.1 (git-f367ac0da2)
+PASS  starts with an empty design  Click Rectangle or Circle, then drag to draw your first shape.
+PASS  3D view works while empty
+PASS  3D view fills its space  #3c444e #21262c #3c444e #21262c
+PASS  click in Top view  Top face: 60 × 40 mm, area 2400 mm²
+PASS  click in Front view  Front face: 60 × 20 mm, area 1200 mm²
+PASS  click in Right view  Right face: 40 × 20 mm, area 800 mm²
+PASS  click on nothing clears the pick  No face picked
+PASS  drag down spins to look at the top  Top face: 60 × 40 mm, area 2400 mm²
+PASS  drag left spins to the right side  Right face: 40 × 20 mm, area 800 mm²
+PASS  spin stops at straight down  z -1.000
+PASS  every button fits on the toolbars
+PASS  the box is visible  #65737e
+PASS  picked face turns orange  #e08b3d
+PASS  wheel up zooms in  12.84 to 16.69
+PASS  right drag slides the part away  No face picked
+PASS  picking still works after resizing  Top face: 60 × 40 mm, area 2400 mm²
+PASS  3D view still fills it after resizing  #3b434e #22272d #3b434e #22272d
+PASS  plate is the right size  60 × 40 × 5 mm   ·   11.82 cm³
+PASS  plate has four holes  4
+PASS  changing sizes updates the part  80 × 50 × 5 mm   ·   19.82 cm³
+PASS  volume matches the sum by hand  19818.42 mm³
+PASS  Ctrl+Z undoes the design  60 × 40 × 5 mm   ·   11.82 cm³
+PASS  redo brings it back
+PASS  a bad step explains itself  Step 3: This misses the part completely. Check its position.
+PASS  the last good part stays
+PASS  saves
+PASS  exports an STL
+PASS  faces still light up after exporting  Top face: 80 × 50 mm, area 3963.68 mm²
+PASS  opens the same design again
+PASS  and the same part  19818.42 mm³
+PASS  an edge can be picked  |   Straight edge, 28 mm long
+PASS  Shift+click picks more  |   4 things picked
+PASS  four corners are rounded  168063.43 mm³
+PASS  the case is hollow  27752.71 mm³
+PASS  mounting posts
+PASS  cable openings
+PASS  chamfer around the bottom
+PASS  the case is the right size  94 × 64 × 28 mm   ·   25.89 cm³
+PASS  the case saves
+PASS  the case exports an STL
+PASS  the case exports a STEP file
+PASS  the STEP file is the same exact shape  25892.08 mm³, 72 faces
+PASS  a bigger case with thicker walls still works
+PASS  it has the new size  110 × 72 × 34 mm   ·   53.10 cm³
+PASS  every feature is still there  72 faces
+PASS  it's one solid piece
+PASS  undo puts the case back
+PASS  the case opens again
+PASS  as the same solid
+PASS  losing a face says which step was deleted  Step 4 needs Pull, which was deleted. Click step 4 and pick something new for it, or delete it.
+PASS  and the rest of the part is still there
+PASS  picking another face fixes it  Drilled from: the top face
+PASS  a step can't sit on something made after it  That was made by a later step, so this one can't use it.
+PASS  the window keeps answering during a slow rebuild  400 holes: 4.5 s, longest pause 21 ms, showing it 144 ms
+PASS  drawing looks straight at the ground
+PASS  a guide line is drawn where it was dragged  ((0.0, -40.0), (0.0, 40.0))
+PASS  lines and an arc close into a shape  [(0.0, -30.0), (35.0, -30.0), (35.0, 20.0), (25.0, 30.0), (0.0, 30.0)]
+PASS  the arc went through the click  4 lines, 1 arc
+PASS  mirror makes the other half  70 × 60 × 5 mm   ·   20.65 cm³
+PASS  in one piece
+PASS  the top is picked  |   Top face: 70 × 60 mm, area 4129.35 mm²
+PASS  a size box is ready for typing
+PASS  the top is picked  |   Top face: 70 × 60 mm, area 3506.74 mm²
+PASS  a slot can be dragged  15 × 5 mm
+PASS  one slot becomes four
+PASS  the top is picked  |   Top face: 70 × 60 mm, area 3334.43 mm²
+PASS  the top is picked  |   Top face: 70 × 60 mm, area 3302.62 mm²
+PASS  one nut trap becomes two
+PASS  the plate grows on both sides  90 × 80 × 5 mm   ·   31.34 cm³
+PASS  every slot and trap is still there  44 faces
+PASS  undo goes back to the small plate
+PASS  the plate saves
+PASS  and opens again
+PASS  as the same plate
+PASS  a rectangle is dragged corner to corner  50 × 30 mm
+PASS  a circle is drawn on the side  20 mm across
+PASS  the view comes back after drawing
+PASS  Esc stops drawing
+PASS  the case from before opens
+PASS  double-click and typing names a step  2.  Outside   28 mm
+PASS  a new name doesn't rebuild the part
+PASS  every name is kept
+PASS  a step switches off  13.  Screw holes (off)   4 × 2.2 mm, 5 deep
+PASS  and back on
+PASS  steps that needed it say so  Inside (step 4) is switched off. Steps 5 to 13 need it, so they are left out too.
+PASS  and the rest of the part is still there
+PASS  undo switches it back on
+PASS  a step can be moved  to place 5
+PASS  and the part is the same
+PASS  but not above what it needs  Slot (step 5) can't go above Outside (step 2), because it needs it.
+PASS  the list stays as it was
+PASS  Alt+Down moves a step too
+PASS  undo puts it all back
+PASS  measuring says what to do  Click a corner, edge or face. Then click another to measure between them, or empty space to start again.
+PASS  a screw hole's size  Round edge, Diameter:  2.2 mm, Radius:  1.1 mm, Centre X:  -39 mm, Centre Y:  -24.5 mm, Centre Z:  6 mm, Length:  6.912 mm
+PASS  centre to centre  Between the two, Centre to centre:  58 mm, Along X:  58 mm, Along Y:  0 mm, Along Z:  0 mm, Closest gap:  55.8 mm
+PASS  the window still fits on the screen  612 of 720
+PASS  wall thickness  Front face, Thickness here:  2 mm, Size:  86 × 27.4 mm, Area:  2099.681 mm²
+PASS  clicking beside the part starts again  Click a corner, edge or face. Then click another to measure between them, or empty space to start again.
+PASS  a corner gives X, Y and Z  Point, X:  43 mm, Y:  -32 mm, Z:  28 mm
+PASS  Esc stops measuring
+PASS  corners can't be picked any more
+PASS  measuring didn't change the design
+PASS  the finished case still resizes  104 × 70 × 32 mm   ·   40.33 cm³
+PASS  the new wall measures right  Front face, Thickness here:  2.5 mm, Size:  96 × 31.4 mm, Area:  2757.681 mm²
+PASS  the finished case saves
+PASS  and opens with its names
+PASS  as the same case
+PASS  Named size is ready for typing
+PASS  sizes can use other sizes  {'wall_thickness': 2.0, 'post_height': 4.0, 'board_length': 85.0, 'board_width': 56.0, 'case_length': 94.0, 'case_width': 64.0, 'case_height': 28.0, 'board_top': 7.4}
+PASS  a name can only be used once  There's already a size called wall_thickness.
+PASS  size boxes take names and sums  18
+PASS  the part didn't change or rebuild
+PASS  a box shows the answer and the sum  4 mm  =  wall_thickness + 2
+PASS  and the sum on its own for changing  wall_thickness + 2
+PASS  a misspelled name gets a hint  There's no size called wal_thickness. Did you mean wall_thickness?
+PASS  Esc brings the old sum back
+PASS  names are offered while typing
+PASS  and picking one finishes it  2 + wall_thickness
+PASS  then Enter uses it
+PASS  one size changes the whole case  96 × 66 × 29 mm   ·   39.86 cm³, 72 faces
+PASS  the openings move up with the floor
+PASS  a size says what uses it  wall_thickness is used by case_length, case_width, case_height, board_top, Round corners (step 3) and Inside (step 4).
+PASS  the window fits with named sizes  612 of 720
+PASS  the wall measures 3 mm  Front face, Thickness here:  3 mm, Size:  86 × 28.4 mm, Area:  2185.681 mm²
+PASS  one undo puts the case back
+PASS  sizes can't go round in a circle  wall_thickness and case_length depend on each other, so none of them can be worked out.
+PASS  a size no step can use is refused  That doesn't work for Inside (step 4). Hollow: wall has to be between 0.01 and 2000, not 0.
+PASS  a sum is shown for changing  board_length + 5 + 2 * wall_thickness
+PASS  and in full under the list  case_length = board_length + 7 + 2 * wall_thickness, , case_length is used by Rectangle (step 1).
+PASS  and can be changed  96 × 64 × 28 mm   ·   26.36 cm³
+PASS  renaming a size follows it
+PASS  named sizes save
+PASS  deleting a used size asks first  post_height is used by board_top, Pull (step 9), Pull (step 10), Pull (step 11), Pull (step 12) and Screw holes (step 13)., , Delete it, and keep 4 in its place? The part stays the same.
+PASS  and keeps the number
+PASS  named sizes open again
+PASS  as the same part
+PASS  Sketch opens sketch mode, ready to draw lines
+PASS  draws five joined lines and two circles  5 lines, 2 circles
+PASS  level and upright lines are kept that way  horizontal, horizontal, vertical, vertical
+PASS  a new sketch can still move  Can still move (12 ways)
+PASS  dragging a corner moves it, and the rules still hold  39.9706, 12.1765
+PASS  undo while sketching takes back the drag
+PASS  rules with sizes take named sizes and sums  9 sums
+PASS  the sketch says when it's fully fixed  Fully fixed: nothing can move
+PASS  a rule that repeats others is shown as one  Fully fixed: nothing can move
+PASS  a size the other rules won't allow changes nothing, and says why  Length of line 3 is already 28.2843 because of the other rules, so it can't be 50. Take one of these out to make room for it:
+PASS  it says what the size already is  Length of line 3 is already 28.2843 because of the other rules, so it can't be 50. Take one of these out to make room for it:
+PASS  and offers rules to take out instead, sizes first  Take out: Length of line 1 / Take out: Length of line 5 / Take out: Length of line 2 / Take out: Length of line 4
+PASS  taking one out makes the change after all  50
+PASS  one undo brings both back
+PASS  a rule that repeats others can be taken out with one button
+PASS  a rule can be deleted from the list  16 rules
+PASS  Done puts it in the design as one step
+PASS  the plate's volume matches the sum by hand  18497.35 mm³
+PASS  changing named sizes reshapes the sketch  100 × 60 × 5 mm   ·   28.50 cm³, 28497.35 mm³
+PASS  the holes stay where they belong  [(-20.0, 0.0), (20.0, 0.0)]
+PASS  and move when their own size changes  [(-30.0, 0.0), (30.0, 0.0)]
+PASS  leaving sketch mode brings the other tools back
+PASS  a sketch's sizes can be changed from the step list  28717.26 mm³
+PASS  Change the sketch opens it again
+PASS  a line left open can't be put in, and says where  Line 8 has an open end at -30, 20. Join it to another line, or make it a guide.
+PASS  Cancel leaves the design as it was
+PASS  saves the sketch
+PASS  and opens it again the same
+PASS  and makes the same part  28497.35 mm³
+PASS  draws a line, a guide and three circles  1 line, 3 circles
+PASS  Touching puts a circle on a line, the same size  5 mm from the line
+PASS  Symmetrical mirrors two circles about a guide  -15, 9.96614 and 15, 9.96614
+PASS  Centred puts a circle in the middle of a line  (0.004724643, 11.61348604)
+PASS  the rules say what they hold, in words  Horizontal: line 1 / Vertical: guide line 2 / Touching: line 1 and circle 3 / Symmetrical: centre of circle 3 and centre of circle 4 about guide line 2 / Centred: centre of circle 5 in the middle of guide line 2
+PASS  the pivot arm is fully fixed
+PASS  the arm's volume matches the sum by hand  8098.41 of 8098.41 mm³
+PASS  a longer arm with a bigger end still touches at both ends  12610.90 of 12610.90 mm³
+PASS  an older shape offers Make it a sketch
+PASS  Make it a sketch keeps the same part, and the rounded corner  sketch, 19138.19 of 19138.19 mm³
+PASS  and it opens fully fixed  Fully fixed: nothing can move
+PASS  undo turns it back
+PASS  and shows the rectangle's own sizes again  width, depth, x, y, guide
+PASS  the L-shaped bracket is fully fixed
+PASS  its volume and holes match the sums by hand  10297.30 of 10297.30 mm³, 4 holes
+PASS  bigger, thicker and rounder, the holes and corner stay where they belong  25231.29 of 25231.29 mm³, 4 holes
+PASS  a named size that would break the sketch says which step, and changes nothing  That doesn't work for Side view (step 1). That would turn part of the sketch inside out, so nothing was changed.
+PASS  the hole test plate matches the sums by hand  33209.52 of 33209.52 mm³
+PASS  a screw hole's form has the screw and fit, and no diameter to type
+PASS  picking an insert makes the hole just deeper than the insert, and hides the fit  M3 insert, 6.7 deep
+PASS  with no screw, the diameter is typed again
+PASS  the printer correction is in the Edit menu
+PASS  a printer correction makes every hole bigger  33076.11 of 33076.11 mm³
+PASS  and one undo takes it back
+PASS  the ESP32 case matches the sums by hand  47185.32 of 47185.32 mm³
+PASS  a kit part's form has the part, what to cut and how far, and no depth  Cut into: the top face, The window shows the lit part of the screen. Pins along the top., Sizes from the datasheet, not checked on my parts yet.
+PASS  picking another part swaps the cuts  7-segment display, four digits
+PASS  cutting to a depth shows the depth
+PASS  the printer correction makes every kit cut bigger  47060.54 of 47060.54 mm³
+PASS  Kit part is in the Add menu
+PASS  Add → Kit part puts one on top of the part
+PASS  the side panel keeps its width  280 to 280 of 920
+PASS  no bits of old text are left behind
+PASS  nothing went wrong out of sight
+ALL PASSED  screen scale 1.0

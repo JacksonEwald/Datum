@@ -1,0 +1,52 @@
+{
+  "format": "datum",
+  "version": 9,
+  "units": "mm",
+  "printer_correction": 0.0,
+  "sizes": [],
+  "steps": [
+    {
+      "kind": "rectangle",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 1,
+      "width": 80.0,
+      "depth": 50.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 2,
+      "sketch": 1,
+      "height": 5.0
+    },
+    {
+      "kind": "holes",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 3,
+      "diameter": 3.4,
+      "through": true,
+      "depth": 3.0,
+      "columns": 2,
+      "rows": 2,
+      "spacing_x": 45.0,
+      "spacing_y": 35.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "screw": "none",
+      "fit": "normal",
+      "style": "plain",
+      "correction": 0.0
+    }
+  ]
+}
