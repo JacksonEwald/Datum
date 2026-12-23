@@ -122,7 +122,7 @@ def test_the_correction_is_saved_and_opened_again(tmp_path):
     path = tmp_path / "plate.datum.json"
     doc.save(path)
     data = json.loads(path.read_text())
-    assert data["version"] == 8 and data["printer_correction"] == 0.15
+    assert data["version"] == 9 and data["printer_correction"] == 0.15
     again = Document.open(path)
     assert again.correction == 0.15 and again.steps == doc.steps
 

@@ -60,6 +60,8 @@ Press **Done** or Enter to put it in the design. A closed shape inside another b
 
 Drew it with Rectangle or another quick shape? Click the step and press **Make it a sketch**. The shape stays the same, held by rules, and its named sizes come along. Steps after it, such as a rounded edge, keep working.
 
+Building with the ELEGOO ESP32 kit? Add → **Kit part** cuts the screw holes and openings for any of its 32 parts in one step. Open the [ESP32 case](examples/esp32-kit-panel.datum.json) to see it. The sizes come from datasheets, so measure your own parts first.
+
 Got a printer? Print the [hole test plate](examples/hole-test-plate.datum.json) first: every screw size and fit, plus a countersink, a nut pocket and an insert hole. Measure it, then set the printer correction.
 
 Want something to take apart? Open the [L-shaped bracket](examples/l-bracket.datum.json) and change `height`, `depth` or `thickness`: the holes stay centred on their flanges. Or the [pivot arm](examples/pivot-arm.datum.json), with round ends that the sides touch, and change `arm_length` or `big_end`. Or the [mounting plate](examples/mounting-plate.datum.json), a sketch held together by rules, or the [Raspberry Pi 4 case](examples/raspberry-pi-4-case.datum.json) and its [lid](examples/raspberry-pi-4-lid.datum.json) and change `wall_thickness` in both, or the [NEMA 17 motor plate](examples/nema-17-motor-plate.datum.json). The case is sized from Raspberry Pi's own drawing. I haven't printed any of them yet.

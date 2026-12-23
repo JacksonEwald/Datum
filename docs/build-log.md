@@ -4,6 +4,33 @@ How Datum is going, one entry per build, newest first: what works now, what went
 
 To hear about new versions, click **Watch → Custom → Releases** at the top of the [repo](https://github.com/JacksonEwald/Datum).
 
+## 3D: my kit parts
+
+*2026-12-22 · [Datum 0.10.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.10.0)*
+
+![The ESP32 case: OLED window, ultrasonic eyes, joystick, two buttons and an LED on top, the power module's jack and USB in the side](log/3d-esp32-case.png)
+
+I got an ELEGOO ESP32 electronics kit for another project, so I gave Datum its parts. I built this before 3B and 3C because it's the part I actually own. The SG90 sizes live here now, and 3B will reuse them.
+
+**What works now**
+
+Add → Kit part cuts a part's screw holes and openings into a face in one step. There are 32 parts, from the ESP32's USB-C port to the 830-hole breadboard. Each one is a board outline, its screw holes, and the openings for whatever pokes through: the OLED's window, the ultrasonic sensor's eyes, the PIR dome, the joystick, the SG90's body. I can cut just the screw holes or just the openings, turn it, and choose how far it goes: through one wall, all the way, or to a depth. Pockets like the keypad's stop at their own depth.
+
+![The OLED picked: its board outline lights up on the case, and the form says the sizes aren't checked yet](log/3d-kit-part-form.png)
+
+All the sizes are in `datum/kit.py`. They come from common datasheets, so every part says "not checked on my parts yet" until I've measured mine with calipers. The checks cut every part into a plate and compare the volume with my sum by hand. The test case matches by hand too, with a thicker wall and with a printer correction, and Mirror and Repeat can copy a kit part.
+
+**What went wrong**
+
+- **The keypad came out 63 mm³ off my sum.** Its ribbon slot starts inside its own 1 mm pocket, so I'd counted that bit twice. The part was right and my sum was wrong.
+- **Same for my first hollow box test:** I forgot the box keeps its top and bottom walls, so the inside is 26 mm tall, not 28.
+
+**What's missing**
+
+- None of the sizes are measured on my real parts yet. ESP32 boards vary the most.
+- Most ESP32 boards and the power module have no screw holes, so they get a cradle or wall openings instead of mounts.
+- There are no standoffs yet. Boards that screw on need the screw holes plus spacers for now.
+
 ## 3A: screw holes
 
 *2026-12-20 · [Datum 0.9.0](https://github.com/JacksonEwald/Datum/releases/tag/v0.9.0)*

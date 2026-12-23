@@ -13,7 +13,7 @@ import time
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import ClassVar, NamedTuple
 
-from datum import hardware
+from datum import hardware, kit
 from datum.errors import DesignError
 from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 
@@ -23,7 +23,9 @@ from datum.sums import LONGEST_SUM, names_in, swap_name, unknown, work_out
 # 5 added named sizes, and sums that use them. Older files still open.
 # 6 added sketches held together by rules.
 # 7 added the touching, symmetrical and centred rules.
-FORMAT_VERSION = 8
+# 8 added screw holes and the printer correction.
+# 9 added kit parts.
+FORMAT_VERSION = 9
 # Settings that older versions didn't have. Their steps get the normal value.
 ADDED_IN = {"on": 2, "guide": 3, "name": 4, "off": 4, "sums": 5,
             "screw": 8, "fit": 8, "style": 8, "correction": 8}
@@ -685,6 +687,60 @@ class Holes(_OnFace):
         ]
 
 
+HOLES_ONLY = ("holes", "openings")
+
+
+@dataclass(frozen=True)
+class KitPart(_OnFace):
+    """The screw holes and openings for one of my kit's parts, cut into a face.
+
+    Its sizes come from kit.py. It goes through the first wall it meets unless told
+    otherwise, because a part's openings are usually in the front of a case."""
+
+    kind: ClassVar[str] = "kitpart"
+    title: ClassVar[str] = "Kit part"
+    choices: ClassVar[dict] = {
+        "part": tuple(kit.PARTS),
+        "cut": ("both", *HOLES_ONLY),
+        "reach": ("wall", "all", "depth"),
+    }
+    limits: ClassVar[dict] = {"depth": SIZE, "turn": TURN, "x": PLACE, "y": PLACE}
+
+    id: int
+    part: str = "oled"
+    cut: str = "both"  # or just the screw holes, or just the openings
+    reach: str = "wall"
+    depth: float = 3.0
+    turn: float = 0.0  # degrees
+    x: float = 0.0
+    y: float = 0.0
+    on: FaceRef | None = None  # None means from the top of the part
+    correction: float = 0.0  # the printer correction, as for Holes
+
+    def summary(self) -> str:
+        text = kit.PARTS[self.part].title
+        if self.cut != "both":
+            text += f", {self.cut} only"
+        if self.turn:
+            text += f", turned {self.turn:g}°"
+        return text
+
+    def cuts(self) -> tuple:
+        return kit.cuts(self.part, self.cut)
+
+    def check(self) -> None:
+        low, high = hardware.CORRECTION
+        if not low <= self.correction <= high:
+            raise DesignError(
+                f"The printer correction has to be between {low:g} and {high:g} mm."
+            )
+        if not self.cuts():
+            what = "screw holes" if self.cut == "holes" else "openings"
+            raise DesignError(f"The {kit.PARTS[self.part].title} has no {what}.")
+        if min(c.width for c in self.cuts()) + self.correction < 0.1:
+            raise DesignError("With the printer correction, these holes would be too small.")
+
+
 @dataclass(frozen=True)
 class Pocket(_Step):
     """Cuts a sketch into the part."""
@@ -847,12 +903,13 @@ SKETCHES = (Rectangle, Circle, Slot, Polygon, Outline, Sketch)
 DRAWINGS = (*SKETCHES, GuideLine)
 USES_SKETCH = (Pull, Pocket)
 COPIES = (Repeat, Mirror)
-CAN_COPY = (Pull, Pocket, Holes, *COPIES)  # what a repeat or mirror can work on
+CAN_COPY = (Pull, Pocket, Holes, KitPart, *COPIES)  # what a repeat or mirror can work on
 EDGE_STEPS = (Round, Chamfer)
+CORRECTED = (Holes, KitPart)  # made bigger by the printer correction
 STEP_TYPES = {
     step.kind: step
     for step in (
-        *DRAWINGS, Pull, Pocket, Holes, Round, Chamfer, Hollow, Repeat, Mirror
+        *DRAWINGS, Pull, Pocket, Holes, KitPart, Round, Chamfer, Hollow, Repeat, Mirror
     )
 }
 
@@ -1140,7 +1197,7 @@ class Document:
     @property
     def correction(self) -> float:
         """How much bigger printed holes are made, for the whole design."""
-        holes = [s for s in self.steps if isinstance(s, Holes)]
+        holes = [s for s in self.steps if isinstance(s, CORRECTED)]
         return holes[0].correction if holes else self._correction
 
     # --- changing ---------------------------------------------------------
@@ -1168,7 +1225,7 @@ class Document:
             for ref in step.refs():
                 used |= ref.made_by()
         step_id = 1 + max(used, default=0)
-        if step_type is Holes:
+        if step_type in CORRECTED:
             settings = {"correction": self.correction, **settings}
         step = step_type(id=step_id, **settings)
         if hasattr(step, "chosen"):
@@ -1208,7 +1265,7 @@ class Document:
         low, high = hardware.CORRECTION
         if not low <= value <= high:
             raise DesignError(f"The printer correction has to be between {low:g} and {high:g} mm.")
-        steps = [replace(s, correction=value) if isinstance(s, Holes) else s for s in self.steps]
+        steps = [replace(s, correction=value) if isinstance(s, CORRECTED) else s for s in self.steps]
         for step in steps:
             _check(step)
         self._correction = value

@@ -8,7 +8,7 @@
 
 ## Where it is now
 
-**Datum 0.9.0** (2026-12-20) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
+**Datum 0.10.0** (2026-12-22) is public, with a Windows installer and updates from inside the program. On Linux it runs from the code.
 
 | Part | What it added | Status |
 |---|---|---|
@@ -21,9 +21,9 @@
 | 2B part 2 | Touching, symmetrical, centred, and turning older shapes into sketches | Done, 0.7.0 |
 | 2C | Rules that explain themselves, and the L-shaped bracket | Done, 0.8.0 |
 | 3A | Screw holes, countersinks, nut pockets, insert holes, printer correction | Done, 0.9.0 |
-| 3B | NEMA 17 and servo mounts, 608 bearing seat | Next, planned as 0.10.0 |
-| 3C | The servo mount | Planned, 0.11.0 |
-| 3D | My ELEGOO kit parts: mounting holes and cutouts | Planned, 0.12.0, its own update |
+| 3D | My ELEGOO kit parts: screw holes and openings | Done, 0.10.0 (built before 3B, its own update) |
+| 3B | NEMA 17 and servo mounts, 608 bearing seat | Next, planned as 0.11.0 |
+| 3C | The servo mount | Planned, 0.12.0 |
 | 4 and 5 | Assemblies, gears | Planned |
 
 **What it can make today:** plates, brackets, motor mounts and electronics cases, where changing one size updates the whole part. Shapes can be drawn as sketches held together by rules, such as the [L-shaped bracket](../examples/l-bracket.datum.json).
@@ -219,17 +219,19 @@ Too big for one build, so it's split into four: three like stage 2, plus my kit 
 
 All the sizes are in `datum/hardware.py`. The heads, nuts and inserts are the common kinds (ISO 10642 and ISO 14581 heads, ISO 4032 nuts, the usual short inserts), so I'll check them against the real ones when I buy them.
 
-**3B, motors and bearings: planned as 0.10.0, next**
+**3B, motors and bearings: planned as 0.11.0, next**
 
 - NEMA 17 mount: four M3 holes 31 mm apart, and the opening for the motor's centre boss
 - SG90 and MG996R servo cutouts with their screw holes
 - A 608 bearing seat (8 mm bore, 22 mm outside, 7 mm wide) with a press fit
 
-**3C, the servo mount: planned as 0.11.0**
+**3C, the servo mount: planned as 0.12.0**
 
 - The test part below, made only with the toolbox, and the build log entry that finishes stage 3
 
-**3D, my kit parts: planned as 0.12.0, its own update**
+**3D, my kit parts: done in 0.10.0, its own update**
+
+Built before 3B and 3C (my call), because these are parts I own. Add → Kit part, sizes in `datum/kit.py`, test part [esp32-kit-panel](../examples/esp32-kit-panel.datum.json). The SG90 sizes are defined here and 3B reuses them. The plan as I wrote it:
 
 I've got an ELEGOO ESP32 electronics kit now (for another project), so Datum should know its parts. Each one gets a footprint: its board outline, its mounting holes, and the opening for whatever has to poke through or be seen. Picking a part on a face makes those holes and openings in one step, and they follow the part's named sizes like everything else.
 
@@ -253,7 +255,7 @@ Motors:
 Sensors and inputs:
 
 - Ultrasonic distance sensor (two round eye openings)
-- HC-SR501 PIR sensor (round dome opening, plus its two adjustment knobs)
+- HC-SR501 PIR sensor (round dome opening; its two adjusting knobs turned out to be on the back, so they need none)
 - DHT11 temperature and humidity sensor
 - IR receiver
 - Joystick module (round opening big enough for the stick to tilt)
@@ -363,6 +365,6 @@ Then change the L-shaped bracket's sizes myself to finish stage 2.
 
 When I have a printer, print the hole test plate, try an M3 screw in each hole, and set Edit → Printer correction.
 
-The next build is 3B: the NEMA 17 mount, the SG90 and MG996R servo cutouts, and the 608 bearing seat. My kit parts are 3D, a separate update after 3C.
+Measure my kit parts with the calipers (board outline, hole spacing and hole size for each module) and put the real sizes in `datum/kit.py`, so each one can be marked checked.
 
-Before 3D: measure my kit parts with the calipers (board outline, hole spacing and hole size for each module), so they start from my real parts, not just the datasheets.
+The next build is 3B: the NEMA 17 mount, the MG996R servo cutout (the SG90 is already in from 3D), and the 608 bearing seat.

@@ -1,5 +1,24 @@
 # What's new in Datum
 
+## 0.10.0
+
+Kit parts: the screw holes and openings for the parts in the ELEGOO ESP32 electronics kit.
+
+- **Add → Kit part** (J). Pick a face, pick a part, and Datum cuts all its screw holes and openings in one step. Move it with Centre, and turn it with Turned.
+- **32 parts:** the ESP32 board and its USB-C port, the 0.96 inch OLED, GY-6500 motion sensor, power supply module, ULN2003, RC522, relay, the L293D and 74HC595 chips, the 28BYJ-48 stepper, SG90 servo, DC motor and fan, ultrasonic sensor, PIR sensor, DHT11, IR receiver, joystick, keypad, buttons, potentiometer, photoresistor, thermistor, tilt switch, both 7-segment displays, LEDs, the RGB LED, buzzers and breadboards.
+- **Just the screw holes, or just the openings.** Handy when the board is screwed to the back plate and only its window is in the front.
+- **How far:** through one wall (the normal choice, for the front of a case), all the way through, or to a depth. Pockets a part sits in, like the keypad's or the breadboard's, stop at their own depth.
+- While the step is chosen, the part's board outline shows on the face, so you can see where it sits.
+- The printer correction makes kit cuts bigger too. Mirror and Repeat can copy a kit part.
+
+Try the new [ESP32 case](https://github.com/JacksonEwald/Datum/blob/main/examples/esp32-kit-panel.datum.json): an OLED window, the ultrasonic sensor's eyes, a joystick, two buttons and an LED on top, the USB-C port in one side and the power module's jack and USB in the other.
+
+The sizes come from common datasheets, and kit modules vary, especially ESP32 boards. Each part says it isn't checked yet. Measure yours before you print.
+
+Designs from 0.9.0 open as before. Designs saved in 0.10.0 need 0.10.0 or newer.
+
+**To update:** click Help → Check for updates. **To install for the first time:** download `Datum-0.10.0-setup.exe` below and run it. If Windows says it protected your PC, click **More info**, then **Run anyway**. You need 64-bit Windows 10 or 11.
+
 ## 0.9.0
 
 Holes for real screws, the first part of the robotics toolbox.

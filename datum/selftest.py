@@ -1207,6 +1207,61 @@ def hole_plate_volume(correction=0.0, thick=6.0) -> float:
     return 60 * 96 * thick - gone
 
 
+PANEL_TOP = (  # part, x, y on the top of the case
+    ("oled", -30.0, 15.0),
+    ("ultrasonic", 25.0, 20.0),
+    ("joystick", 30.0, -18.0),
+    ("button-6", -40.0, -22.0),
+    ("button-6", -25.0, -22.0),
+    ("led", -5.0, -22.0),
+)
+
+
+def kit_panel() -> Document:
+    """The 3D test part: a case for an ESP32 project, open underneath. The top is the
+    front panel, with the OLED, the ultrasonic sensor's eyes, the joystick, two buttons
+    and an LED. The ESP32's USB-C port is in the left wall, the power module's jack and
+    USB in the right one. Every hole and opening comes from the kit parts list."""
+    from datum.model import FaceRef, Hollow, KitPart, Pull, Rectangle
+
+    doc = Document()
+    for name, size in (("width", "120"), ("depth", "80"), ("height", "30"), ("wall", "2.5")):
+        doc.add_size(name, size)
+    box = doc.add(Rectangle, name="Case", width=120, depth=80)
+    doc.type_size(box.id, "width", "width")
+    doc.type_size(box.id, "depth", "depth")
+    pull = doc.add(Pull, name="Height", sketch=box.id, height=30)
+    doc.type_size(pull.id, "height", "height")
+    hollow = doc.add(Hollow, name="Open underneath", wall=2.5,
+                     faces=(FaceRef((f"{pull.id}.start",), "Bottom"),))
+    doc.type_size(hollow.id, "wall", "wall")
+    top = FaceRef((f"{pull.id}.end",), "Top")
+    for part, x, y in PANEL_TOP:
+        doc.add(KitPart, part=part, x=x, y=y, on=top)
+    doc.add(KitPart, part="esp32-usb", x=0, y=8, on=FaceRef((f"{pull.id}.side-left",), "Left"))
+    doc.add(KitPart, part="power-module", x=0, y=10,
+            on=FaceRef((f"{pull.id}.side-right",), "Right"))
+    return doc
+
+
+def kit_panel_volume(correction=0.0, wall=2.5) -> float:
+    """By hand: the box less its inside, less every cut through one wall."""
+    from datum import kit
+
+    def area(cut):
+        w, h = cut.width + correction, cut.height + correction
+        if cut.shape == "circle":
+            return math.pi * w * w / 4
+        if cut.shape == "slot":
+            return (w - h) * h + math.pi * h * h / 4
+        return w * h
+
+    parts = [p for p, _, _ in PANEL_TOP] + ["esp32-usb", "power-module"]
+    gone = sum(area(c) * wall for p in parts for c in kit.PARTS[p].cuts)
+    inside = (120 - 2 * wall) * (80 - 2 * wall) * (30 - wall)
+    return 120 * 80 * 30 - inside - gone
+
+
 def bracket_volume(height, depth, width, thick, radius, hole) -> float:
     """By hand: the L's side view times its width, plus the inside corner's fill,
     less four holes through the thickness."""
@@ -1332,6 +1387,71 @@ def _screw_holes(tools) -> None:
     settle()
     check("and one undo takes it back", window.document.correction == 0
           and abs(window.result.part.volume - hole_plate_volume()) < 0.01)
+
+
+def _kit_parts(tools) -> None:
+    """3D: the ESP32 case made from kit parts, and the Kit part form."""
+    window, viewer = tools["window"], tools["viewer"]
+    check, settle, picture, pick_step = tools["check"], tools["settle"], tools["picture"], tools["pick_step"]
+    from datum.model import KitPart
+
+    window._use(kit_panel(), None)
+    settle()
+    viewer.set_view("Home")
+    picture("34-esp32-case")
+    viewer.set_view("Top")
+    picture("34b-esp32-case-top")
+    made = window.result.part.volume
+    check("the ESP32 case matches the sums by hand",
+          window.result.failed_id is None and abs(made - kit_panel_volume()) < 0.01,
+          f"{made:.2f} of {kit_panel_volume():.2f} mm³")
+
+    def shown(name):
+        return window.panel.form.isRowVisible(window.panel.boxes[name])
+
+    pick_step(3)  # the OLED
+    viewer.set_view("Home")
+    used = window.panel.used.text()
+    check("a kit part's form has the part, what to cut and how far, and no depth",
+          shown("part") and shown("cut") and shown("reach") and not shown("depth")
+          and "not checked" in used and "Top" in used.title(), used)
+    picture("35-kit-part-form")
+    box = window.panel.boxes["part"]
+    box.setCurrentIndex(box.findData("7seg-4"))
+    settle()
+    step = window.document.steps[3]
+    check("picking another part swaps the cuts", step.part == "7seg-4"
+          and window.result.failed_id is None, step.summary())
+    window.actions_by_name["undo"].trigger()
+    settle()
+    box = window.panel.boxes["reach"]
+    box.setCurrentIndex(box.findData("depth"))
+    settle()
+    check("cutting to a depth shows the depth", shown("depth"))
+    window.actions_by_name["undo"].trigger()
+    settle()
+
+    window.set_correction(0.2)
+    settle()
+    made = window.result.part.volume
+    check("the printer correction makes every kit cut bigger",
+          all(s.correction == 0.2 for s in window.document.steps if isinstance(s, KitPart))
+          and abs(made - kit_panel_volume(0.2)) < 0.01,
+          f"{made:.2f} of {kit_panel_volume(0.2):.2f} mm³")
+    window.actions_by_name["undo"].trigger()
+    settle()
+
+    action = window.actions_by_name["kitpart"]
+    check("Kit part is in the Add menu",
+          action.isEnabled() and action in window.menuBar().actions()[2].menu().actions())
+    before = len(window.document.steps)
+    action.trigger()  # nothing picked, so it goes on top
+    settle()
+    check("Add → Kit part puts one on top of the part",
+          len(window.document.steps) == before + 1
+          and isinstance(window.document.steps[-1], KitPart)
+          and window.result.failed_id is None)
+    picture("36-kit-part-added")
 
 
 def _more_rules(tools) -> None:
@@ -1782,6 +1902,7 @@ def run(app, window, folder) -> int:
         _more_rules(locals())
         _bracket(locals())
         _screw_holes(locals())
+        _kit_parts(locals())
         check("the side panel keeps its width", max(widths) - min(widths) <= 10,
               f"{min(widths)} to {max(widths)} of {window.width()}")
         check("no bits of old text are left behind", not messy, ", ".join(messy))

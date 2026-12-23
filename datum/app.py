@@ -40,6 +40,7 @@ from datum.build import (
     flat_shape,
     guide_sides,
     hole_outlines,
+    kit_outlines,
     sketch_sides,
 )
 from datum.draw import find_spots
@@ -56,6 +57,7 @@ from datum.model import (
     GuideLine,
     Hollow,
     Holes,
+    KitPart,
     Mirror,
     Outline,
     Pocket,
@@ -85,7 +87,7 @@ MEASURE_KEYS = "Measuring   ·   Click one thing, or two to measure between them
 ENDING = ".datum.json"
 Key = QKeySequence.StandardKey
 DRAW = ["sketch", "rectangle", "circle", "slot", "polygon", "line", "arc", "guide"]
-SHAPE = ["pull", "pocket", "holes", "round", "chamfer", "hollow", "repeat", "mirror"]
+SHAPE = ["pull", "pocket", "holes", "kitpart", "round", "chamfer", "hollow", "repeat", "mirror"]
 
 
 class MainWindow(QMainWindow):
@@ -252,6 +254,10 @@ class MainWindow(QMainWindow):
             "pull": action("Pull", self.add_pull, "P", "Pull a flat shape out into a solid"),
             "pocket": action("Pocket", self.add_pocket, "K", "Cut a flat shape into the part"),
             "holes": action("Holes", lambda: self.put(Holes), "H", "Drill one hole or a pattern"),
+            "kitpart": action(
+                "Kit part", lambda: self.put(KitPart), "J",
+                "Cut the screw holes and openings for a part from my electronics kit",
+            ),
             "round": action(
                 "Round", lambda: self.soften(Round), "F", "Round the picked edges"
             ),
@@ -371,7 +377,7 @@ class MainWindow(QMainWindow):
         waiting = bool(self.document.waiting_sketches())
         a["pull"].setEnabled(waiting)
         a["pocket"].setEnabled(waiting and part is not None)
-        for name in ("holes", "round", "chamfer", "hollow", "repeat", "mirror", "measure"):
+        for name in ("holes", "kitpart", "round", "chamfer", "hollow", "repeat", "mirror", "measure"):
             a[name].setEnabled(part is not None)
         for name in ("export", "export_step"):
             a[name].setEnabled(part is not None and not self.busy)
@@ -403,6 +409,9 @@ class MainWindow(QMainWindow):
         if isinstance(step, Holes) and self.result.part is not None:
             if step.on is None or step.id in places:
                 flats += hole_outlines(step, self.result.part, places.get(step.id))
+        if isinstance(step, KitPart) and self.result.part is not None:
+            if step.on is None or step.id in places:
+                flats += kit_outlines(step, self.result.part, places.get(step.id))
         return flats
 
     def _guides(self) -> list:

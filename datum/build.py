@@ -30,7 +30,7 @@ from OCP.IntCurvesFace import IntCurvesFace_ShapeIntersector
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_IN, TopAbs_SOLID
 from OCP.TopoDS import TopoDS_Compound
 
-from datum import hardware
+from datum import hardware, kit
 from datum.geometry import Placement, bounds, face_placement
 from datum.mesh import has_gaps
 from datum.model import (
@@ -40,6 +40,7 @@ from datum.model import (
     DesignError,
     Hollow,
     Holes,
+    KitPart,
     Mirror,
     Outline,
     Pocket,
@@ -49,6 +50,7 @@ from datum.model import (
     Repeat,
     Round,
     Sketch,
+    Slot,
     usable,
 )
 from datum.naming import Body, follow, sub_shapes
@@ -280,6 +282,32 @@ def hole_outlines(step: Holes, part, place=None) -> list:
     ]
 
 
+def kit_outlines(step: KitPart, part, place=None) -> list:
+    """The board's outline and every hole and opening, for showing where it goes."""
+    place = _turned(place or _top_of(part.wrapped), step)
+    wide, tall = kit.PARTS[step.part].board
+    found = [edge for _, edge in sketch_sides(Rectangle(id=step.id, width=wide, depth=tall), place)]
+    for cut in step.cuts():
+        found += [edge for _, edge in sketch_sides(_cut_sketch(step, cut), place)]
+    return found
+
+
+def _turned(place, step) -> Placement:
+    """The face's directions, moved to the kit part's middle and turned with it."""
+    along, up = place.turned(step.turn)
+    return replace(place, origin=place.point(step.x, step.y), across=along, up=up)
+
+
+def _cut_sketch(step, cut):
+    """One of a kit part's cuts as a sketch, around the part's own middle."""
+    grow = step.correction
+    if cut.shape == "circle":
+        return Circle(id=step.id, diameter=cut.width + grow, x=cut.x, y=cut.y)
+    if cut.shape == "slot":
+        return Slot(id=step.id, length=cut.width + grow, width=cut.height + grow, x=cut.x, y=cut.y)
+    return Rectangle(id=step.id, width=cut.width + grow, depth=cut.height + grow, x=cut.x, y=cut.y)
+
+
 def _top_of(shape) -> Placement:
     top = bounds(shape)[1][2]
     return replace(GROUND, origin=(0, 0, top), into=(0, 0, -1))
@@ -477,6 +505,33 @@ def _drill(body, step, places):
     return _cut(body, drills)
 
 
+def _kit_part(body, step, places):
+    """Every hole and opening of a kit part, each as far as the step reaches."""
+    if body is None:
+        raise DesignError(NO_PART)
+    tools = []
+    for place, copy in places:
+        middle = _turned(place, step)
+        end = _past_the_end(body, place)
+        for number, cut in enumerate(step.cuts()):
+            sketch = _cut_sketch(step, cut)
+            if step.reach == "depth":
+                depth = step.depth
+            elif step.reach == "all":
+                depth = end
+            else:
+                depth = _first_wall(body, sketch, middle)
+                if depth is None:
+                    continue  # nothing behind this one
+            if cut.depth:
+                depth = min(depth, cut.depth)  # a pocket the part sits in
+            if depth <= 0:
+                continue
+            name = lambda n, c=copy, k=number: c.name(f"{step.id}.cut{k}-{n}")  # noqa: E731
+            tools.append(_prism(sketch, middle, middle.into, depth, name))
+    return _cut(body, tools)
+
+
 def _countersink(step, place, centre, depth, name) -> Body:
     """A 90° cone for a flat screw head, wide enough that the head sits just below."""
     top = hardware.HEAD[step.screw] + hardware.HEAD_ROOM + step.correction
@@ -580,6 +635,8 @@ def _copy_step(body, step, earlier, places):
 
 
 def _drawn_count(step) -> int:
+    if isinstance(step, KitPart):
+        return len(step.cuts())
     return step.columns * step.rows if isinstance(step, Holes) else 1
 
 
@@ -598,8 +655,9 @@ def _mirror_part(body, step):
 
 def _use(body, step, earlier, places, copies):
     """Do a pull, pocket or holes step at each of these places."""
-    if isinstance(step, Holes):
-        return _drill(body, step, [(places[step.id].moved(c.change), c) for c in copies])
+    if isinstance(step, (Holes, KitPart)):
+        where = [(places[step.id].moved(c.change), c) for c in copies]
+        return (_drill if isinstance(step, Holes) else _kit_part)(body, step, where)
     sketch = _find(earlier, step.sketch)
     if sketch.guide:
         if isinstance(sketch, Sketch):
@@ -715,7 +773,7 @@ def _do(state, step, earlier) -> _State:
             places = {**places, step.id: _place_on(body, step.on)}
         elif isinstance(step, DRAWINGS):
             places = {**places, step.id: GROUND}
-        elif isinstance(step, Holes) and body is not None:
+        elif isinstance(step, (Holes, KitPart)) and body is not None:
             places = {**places, step.id: _top_of(body.shape)}
         if body is not None:
             for ref in step.refs():
@@ -730,7 +788,9 @@ def _do(state, step, earlier) -> _State:
         flat_shape(step, places[step.id])  # says so now if it crosses itself
     if isinstance(step, Holes) and body is None:
         _drill(None, step, [])
-    if isinstance(step, (Pull, Pocket, Holes)):
+    if isinstance(step, KitPart) and body is None:
+        raise DesignError(NO_PART)
+    if isinstance(step, (Pull, Pocket, Holes, KitPart)):
         body = _use(body, step, earlier, places, [_Copy(gp_Trsf())])
     elif isinstance(step, (Repeat, Mirror)):
         body = _copy_step(body, step, earlier, places)

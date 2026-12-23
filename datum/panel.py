@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from datum.hardware import SCREWS
+from datum.kit import PARTS
 from datum.model import LONGEST_NAME
 from datum.model import RULE_LIMITS
 from datum.size_box import CornerTable, RuleTable, SizeBox, names_model, wrap
@@ -87,6 +88,15 @@ FORMS = {
         ("angle", "Spread over"),
     ],
     "mirror": [("what", "Copy"), ("across", "Direction"), ("at", "Mirror line at")],
+    "kitpart": [
+        ("part", "Part"),
+        ("cut", "Cut"),
+        ("reach", "How far"),
+        ("depth", "Depth"),
+        ("turn", "Turned"),
+        ("x", "Centre {u}"),
+        ("y", "Centre {v}"),
+    ],
     "holes": [
         ("screw", "Screw"),
         ("style", "Hole for"),
@@ -119,6 +129,10 @@ CHOICES = {
     "countersunk": "Countersunk",
     "nut": "Screw and nut",
     "insert": "Heat-set insert",
+    "both": "Screw holes and openings",
+    "holes": "Just the screw holes",
+    "openings": "Just the openings",
+    **{name: part.title for name, part in PARTS.items()},
     "close": "Close",
     "normal": "Normal",
     "loose": "Loose",
@@ -138,7 +152,7 @@ AXES = {
 def _show_depth(step) -> bool:
     if step.kind == "holes":
         return not step.through
-    return step.kind != "pocket" or step.reach == "depth"
+    return step.kind not in ("pocket", "kitpart") or step.reach == "depth"
 
 
 def _in_rows(step) -> bool:
@@ -212,6 +226,13 @@ def used_text(step, steps) -> tuple[str, str]:
         return f"Open side: {names}", "Open the picked faces"
     if step.kind == "holes" and step.on is None:
         return "Drilled from: the top of the part", "Move to the picked face"
+    if step.kind == "kitpart":
+        part = PARTS[step.part]
+        where = f"the {step.on.label.lower()} face" if step.on else "the top of the part"
+        words = [f"Cut into: {where}", part.note]
+        if not part.checked:
+            words.append("Sizes from the datasheet, not checked on my parts yet.")
+        return "\n".join(w for w in words if w), "Move to the picked face"
     if step.kind == "sketch":
         where = f"the {step.on.label.lower()} face" if step.on else "the ground"
         return f"Drawn on: {where}. Double-click a size to change it.", "Change the sketch"

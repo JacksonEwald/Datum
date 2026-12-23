@@ -1,0 +1,239 @@
+{
+  "format": "datum",
+  "version": 9,
+  "units": "mm",
+  "printer_correction": 0.0,
+  "sizes": [
+    {
+      "name": "width",
+      "size": "120"
+    },
+    {
+      "name": "depth",
+      "size": "80"
+    },
+    {
+      "name": "height",
+      "size": "30"
+    },
+    {
+      "name": "wall",
+      "size": "2.5"
+    }
+  ],
+  "steps": [
+    {
+      "kind": "rectangle",
+      "name": "Case",
+      "off": false,
+      "sums": {
+        "depth": "depth",
+        "width": "width"
+      },
+      "id": 1,
+      "width": 120.0,
+      "depth": 80.0,
+      "x": 0.0,
+      "y": 0.0,
+      "on": null,
+      "guide": false
+    },
+    {
+      "kind": "pull",
+      "name": "Height",
+      "off": false,
+      "sums": {
+        "height": "height"
+      },
+      "id": 2,
+      "sketch": 1,
+      "height": 30.0
+    },
+    {
+      "kind": "hollow",
+      "name": "Open underneath",
+      "off": false,
+      "sums": {
+        "wall": "wall"
+      },
+      "id": 3,
+      "faces": [
+        {
+          "names": [
+            "2.start"
+          ],
+          "label": "Bottom"
+        }
+      ],
+      "wall": 2.5
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 4,
+      "part": "oled",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": -30.0,
+      "y": 15.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 5,
+      "part": "ultrasonic",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": 25.0,
+      "y": 20.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 6,
+      "part": "joystick",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": 30.0,
+      "y": -18.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 7,
+      "part": "button-6",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": -40.0,
+      "y": -22.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 8,
+      "part": "button-6",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": -25.0,
+      "y": -22.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 9,
+      "part": "led",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": -5.0,
+      "y": -22.0,
+      "on": {
+        "names": [
+          "2.end"
+        ],
+        "label": "Top"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 10,
+      "part": "esp32-usb",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": 0,
+      "y": 8,
+      "on": {
+        "names": [
+          "2.side-left"
+        ],
+        "label": "Left"
+      },
+      "correction": 0.0
+    },
+    {
+      "kind": "kitpart",
+      "name": "",
+      "off": false,
+      "sums": {},
+      "id": 11,
+      "part": "power-module",
+      "cut": "both",
+      "reach": "wall",
+      "depth": 3.0,
+      "turn": 0.0,
+      "x": 0,
+      "y": 10,
+      "on": {
+        "names": [
+          "2.side-right"
+        ],
+        "label": "Right"
+      },
+      "correction": 0.0
+    }
+  ]
+}
